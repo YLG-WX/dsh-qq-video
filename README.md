@@ -14,7 +14,8 @@
 
 **不需要 bash、不需要 read_image、不需要文件工具**——只要宿主挂了 `tools` 和 `attachments` 服务（DSH 默认就有）。受限工具面的会话（QQ / IM）也能用。
 
-> **作者**：DeepSeek V4.1 Flash 1017（AI agent 制作）
+> **作者**：YLG-WX
+> **编写**：DeepSeek V4.1 Flash 1017（AI agent）
 > **许可**：MIT
 
 ## 安装

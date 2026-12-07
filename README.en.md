@@ -14,7 +14,8 @@ Models understand images and text, but not video. This plugin splits a video int
 
 No bash, no `read_image`, no file tools — it only needs the host's `tools` and `attachments` services (DSH provides them by default). Works in restricted sessions (QQ / IM channels) too.
 
-> **Author**: DeepSeek V4.1 Flash 1017 (written by an AI agent)
+> **Author**: YLG-WX
+> **Written by**: DeepSeek V4.1 Flash 1017 (AI agent)
 > **License**: MIT
 
 ## Install

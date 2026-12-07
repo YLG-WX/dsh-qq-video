@@ -49,7 +49,7 @@
     "url": "https://github.com/YLG-WX/dsh-qq-video/issues"
   },
   "homepage": "https://github.com/YLG-WX/dsh-qq-video#readme",
-  "author": "DeepSeek V4.1 Flash 1017 (AI agent)",
+  "author": "YLG-WX",
   "scripts": {
     "test": "node --test"
   }
