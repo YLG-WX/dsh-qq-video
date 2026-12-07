@@ -127,7 +127,8 @@ QQ 小号 → Linux QQ（容器/机器）→ NapCat（OneBot 11）
 两个必须知道的事实：
 
 1. **“收到视频自动处理”不在本插件里**。那是 `dsh-qq-onebot` 的入站补丁（`src/inbound.js`）干的；本插件是“模型自己决定调工具”。两者能力重叠但不互相调用。
-2. **`dsh-qq-onebot` 的补丁是本地改在 `node_modules` 里的**，升级即丢。目前已整理为可提上游 PR 的改动，但**发布版仍需自行打补丁**才能拿到完整效果。
+2. **`dsh-qq-onebot` 的补丁是本地改在 `node_modules` 里的**，升级即丢，发布版仍需自行打补丁才能拿到完整效果（我们暂不向上游提 PR）。
+3. **NapCat 需要一行补丁**才拿得到文件/视频本体：见 [`patches/napcat-packetstatus.md`](./patches/napcat-packetstatus.md)。同样是记录在案、自取自用，未提上游 PR。
 
 如果你只是想在 DSH 网页端用：只需要本文第一、二节里的东西（DSH + ffmpeg），**不需要任何 QQ 相关组件**。
 

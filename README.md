@@ -165,6 +165,18 @@ pip install sherpa-onnx
 - **长视频有上限**：字幕扫描默认 600s，语音转写默认 180s，超了只做便宜的那部分
 - **链接下载**：部分平台需要 cookie，本插件不带；也不绕过任何限制
 
+## 已知上游问题：NapCat 的 packet 自检（要自己打补丁）
+
+走 QQ 入口时，如果你发现**发的文件/视频机器人拿不到本体**（只有 `[文件 ]` 或只有封面），
+那不是本插件的问题，是 NapCat 的一个上游缺陷：
+
+- 启动时用一次 `FetchRkey` 自检，超时 3 秒就把 `packetStatus` 永久置 false
+- 这次自检跑在 QQ 登录完成前，属误判；之后所有 OIDB 接口（拿文件/视频 CDN 链接）在入口就被拦
+- 症状与一行补丁：见 [`patches/napcat-packetstatus.md`](./patches/napcat-packetstatus.md)
+
+我们**没有向上游提 PR**（提了也不一定有人处理），只把这个补丁记录在这里供需要的人自取。
+补丁打在 NapCat 打包产物上，**升级会被覆盖**。
+
 ## 依赖与免责（务必看）
 
 - **[DEPENDENCIES.md](./DEPENDENCIES.md)** —— 本体带了什么、外部要装什么、哪些是可选、各自许可、思路来源

@@ -145,6 +145,19 @@ Speed reference (8-core ARM phone): 28s audio transcribed in 4.5s; 400s video �
 - **Long videos have caps**: subtitles 600s, transcription 180s by default; beyond that only the cheap parts run.
 - **Link downloads**: some sites need cookies; this plugin ships none and bypasses nothing.
 
+## Known upstream issue: NapCat's packet self-check (patch it yourself)
+
+When going through a QQ channel, if the bot **cannot get the actual file/video body**
+(only `[file]` or only the cover frame), that is not this plugin — it is an upstream NapCat defect:
+
+- At startup NapCat probes `FetchRkey` once; a 3-second timeout permanently sets `packetStatus = false`
+- That probe runs seconds before QQ finishes logging in, so the failure is a false negative;
+  afterwards every OIDB call (file/video CDN URLs) is rejected at the entry check
+- Symptoms and the one-line patch: see [`patches/napcat-packetstatus.md`](./patches/napcat-packetstatus.md) (Chinese)
+
+**No upstream PR was filed** (it might never be looked at) — the patch is recorded here for whoever needs it.
+It is applied to NapCat's bundled artifact and **will be lost on upgrade**.
+
 ## Dependencies and disclaimer
 
 - **[DEPENDENCIES.md](./DEPENDENCIES.md)** — what the package ships, what you must install, licenses, and where the ideas came from
