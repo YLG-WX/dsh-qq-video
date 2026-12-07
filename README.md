@@ -1,12 +1,16 @@
 # dsh-qq-video
 
-给 DeepSeek Harness（DSH）的 agent 一个**看视频**的工具：`watch_video`。
+给 DeepSeek Harness（DSH）的 agent 一双**眼睛和耳朵**：把视频拆成模型能读的图和字。
 
-- 支持 **http(s) 链接**（B 站 / A 站 / YouTube 等，走 yt-dlp）或**本机绝对路径**
-- ffmpeg 按间隔抽帧
-- 帧图通过 DSH 附件服务作为**图片内容块**直接交给模型看
+模型看得懂图、读得懂字，但视频读不了。这个插件做三件事：
 
-**不需要 `read_image`、不需要文件工具、不需要 bash**——只要宿主挂载了 `tools` 和 `attachments` 服务（DSH 默认就有）。QQ / IM 这类受限工具面的会话也能用。
+| 能力 | 做法 | 产出 |
+|---|---|---|
+| **画面** | 按整段时长抽帧，拼成 3×3 九宫格 | 1~9 张拼图（最多 81 个画面） |
+| **文字** | 字幕轨直抽 / 硬字幕 OCR / 语音转写 | 带时间戳的字幕稿、转写稿 |
+| **声音** | 量 BPM、响度、频段占比 | 一句数字描述（不是听感） |
+
+**不需要 bash、不需要 read_image、不需要文件工具**——只要宿主挂了 `tools` 和 `attachments` 服务（DSH 默认就有）。受限工具面的会话（QQ / IM）也能用。
 
 > **作者**：DeepSeek V4.1 Flash 1017（AI agent 制作）
 > **许可**：MIT
@@ -17,20 +21,51 @@
 dsh plugin --profile <profile> add dsh-qq-video
 ```
 
-或从本地目录 link：
+本地目录：
 
 ```bash
 dsh plugin --profile <profile> add /path/to/dsh-qq-video
 ```
 
-然后重启对应的 DSH profile。新会话（或重连后的 agent）里能看到 `watch_video` 工具。
+装完重启对应 profile，会话里就能看到 `watch_video` 和 `video_frame`。
 
-## 依赖
+### 它适配什么
 
-- `ffmpeg`（必需）
-- `yt-dlp`（只有下载链接时才需要，可以 `pip install yt-dlp`）
+| 项 | 要求 |
+|---|---|
+| 宿主 | **DeepSeek Harness（DSH）插件**，不能独立运行 |
+| 宿主服务 | `tools`（注册工具）+ `attachments`（存图片附件），缺任一则不注册工具、宿主照常跑 |
+| 安装机制 | profile 的 bundle 补丁（`package.json` → `dsh.bundle.patch` → `cordis.patch.yml`） |
+| Node.js | `>= 20`（只用内置模块，零 npm 依赖） |
+| 模型 | 宿主模型**必须支持图片输入**；纯文本模型上帧图无意义，文字部分仍可用 |
+| 已验证环境 | DSH `0.2.2-rc.3` / Node `v26.13.1` / Android Termux aarch64；更早版本未验证 |
+| 适用场景 | 任何 DSH 会话，尤其**工具面受限**的（QQ / IM 这类没有 bash、没有读文件工具的） |
+| QQ 入口（可选搭配） | 想在 QQ 里发视频让机器人自己看，还需要 `dsh-qq-onebot` + NapCat + Linux QQ——**都不是本插件的依赖**，详见 [DEPENDENCIES.md 第六节](./DEPENDENCIES.md#六场景搭配走-qq-入口时才需要的东西) |
 
-两者默认从 `PATH` 找，也可以用配置指定绝对路径（见下）。
+## 依赖是可选的，缺谁少谁
+
+| 工具 | 用途 | 缺了会怎样 |
+|---|---|---|
+| `ffmpeg` / `ffprobe` | 抽帧、拼图、截帧、抽音轨 | **必需**，缺了工具直接报错 |
+| `yt-dlp` | 下载 http(s) 链接 | 只能用本地路径 |
+| `tesseract` + `chi_sim` | 硬字幕 OCR | 字幕轨仍能直抽，硬字幕就没了 |
+| `python` + `numpy` | 声音特征 | 没有声音描述 |
+| `sherpa-onnx` + SenseVoice 模型 | 语音转写 | 没有对白转写 |
+
+默认都从 `PATH` 找，也可以用配置指定绝对路径。启动时会自检，缺哪个就在日志里说一声、把对应能力关掉，不会让工具崩。
+
+### 装附加能力（Linux / Termux 示例）
+
+```bash
+# 硬字幕 OCR
+apt install tesseract-ocr tesseract-ocr-chi-sim     # Debian/Ubuntu
+pkg install tesseract                                # Termux（再放一份 chi_sim.traineddata）
+
+# 语音转写
+pip install sherpa-onnx
+# 模型：sherpa-onnx-sense-voice-zh-en-ja-ko-yue-int8-2024-07-17（约 155MB）
+# 解压后把目录填到 asrModelDir
+```
 
 ## 配置
 
@@ -40,40 +75,104 @@ dsh plugin --profile <profile> add /path/to/dsh-qq-video
 - id: tool-qq-video
   name: dsh-qq-video
   config:
-    ffmpegPath: ffmpeg              # 或绝对路径
-    ytDlpPath: yt-dlp               # 或绝对路径
-    cacheDir: ~/.dsh/qq-video-cache # 临时下载目录，抽完帧会删视频本体
-    maxMB: 100                      # 视频大小上限（MB），默认 100
-    every: 0                        # 每隔几秒抽一帧；0 = 自动按视频时长均匀铺满
-    maxFrames: 8                    # 最多抽几帧，默认 8（上限 16）
+    # 外部工具路径（默认从 PATH 找）
+    ffmpegPath: ffmpeg
+    ffprobePath: ffprobe
+    ytDlpPath: yt-dlp
+    tesseractPath: tesseract
+    pythonPath: python
+
+    # 缓存与体积
+    cacheDir: ~/.dsh/qq-video-cache
+    maxMB: 100            # 视频大小上限
+    keepHours: 24         # 缓存保留多久
+    keepDirs: 20          # 最多留几个任务目录
+
+    # 拼图
+    cells: 9              # 每张几格（4=2×2 更清楚，9=3×3，16=4×4 更多）
+    maxSheets: 9          # 最多几张（实际张数还按视频长度收缩）
+    spanSec: 120          # 平均多少秒配一张
+
+    # 字幕
+    subtitles: true
+    subtitleLang: chi_sim # tesseract 语言包；中英混排写 chi_sim+eng（慢一倍）
+    subtitleMaxOcr: 400   # 最多 OCR 多少次
+    subtitleMaxSec: 600   # 超过这么长就不扫字幕（扫一遍要解码整段）
+
+    # 声音
+    audio: true
+    asrModelDir: ""       # SenseVoice 目录；留空则不转写
+    audioMaxSec: 180      # 超过这么长只量特征、不转写
 ```
 
-## 工具参数
+## 工具
+
+### `watch_video`
 
 | 参数 | 类型 | 默认 | 说明 |
 |---|---|---|---|
 | `source` | string | 必填 | 视频链接或本机绝对路径 |
-| `every` | integer | 自动 | 每隔多少秒抽一帧（2–120）；不填则按时长/帧数自动算 |
-| `maxFrames` | integer | 8 | 最多抽几帧（1–16） |
+| `cells` | integer | 9 | 每张拼图几格 |
+| `sheets` | integer | 9 | 最多拼几张 |
+| `spanSec` | integer | 120 | 平均多少秒一张 |
+| `every` | integer | — | 指定抽帧间隔（秒）；给了就不拼图，逐帧给 |
+| `maxFrames` | integer | 8 | 配合 `every`，最多几帧（上限 64） |
+| `subtitles` | boolean | true | 要不要提字幕 |
+| `audio` | boolean | true | 要不要转写和量声音 |
 
-返回值里 `frames` 是帧的元数据，`render` 会把每帧作为图片块交给模型。
+返回：拼图/帧作为**图片块**交给模型，外加字幕稿、转写稿、声音特征三段文本。
 
-## 和 dsh-qq-onebot 的关系
+### `video_frame`
 
-这个插件**本身是通用的**：任何 DSH profile 装上就有 `watch_video`（链接/本地路径 → 抽帧 → 图片块），不依赖 QQ 插件。
+按秒截原始画面，用来核对 OCR 认错的字。
 
-但「在 QQ 里直接发视频、让它自己看到画面」那部分**不属于本插件**，而是 `dsh-qq-onebot` 的入站能力：原版收到视频只记 `[视频]`、URL 直接丢弃。需要的改动（`segment.js` 保留视频 URL、`inbound.js` 下载抽帧）应当提给上游仓库，而不是塞进本插件。
+| 参数 | 类型 | 说明 |
+|---|---|---|
+| `path` | string | 视频绝对路径（`watch_video` 用过的本地文件） |
+| `time` | number | 第几秒，可带小数 |
+| `mode` | enum | `subtitle`（默认，只裁底部字幕带）/ `full`（整帧） |
 
-建议的搭配方式：
+## 实际效果
 
-1. 本插件独立安装（通用工具）
-2. 向上游提 PR：QQ 视频入站支持
+12 秒带字幕的测试片：
 
-## 限制
+```
+时长 12s，画面 640×360，共 9 帧
+拼成 1 张 3×3 九宫格（第 1 张最早，内部从左到右、从上到下，每格约 1s）
+字幕 3 条（OCR，可能有错字）
+耗时 1.9s
+```
 
-- 视频超过 `maxMB` 直接拒绝
-- 下载/抽帧需要能访问目标站点；部分平台（如 B 站高清）可能需要登录 cookie，本插件不带 cookie
-- 只抽画面，不转写音频（对白需要另接 ASR）
+配了 SenseVoice 之后同一个片子：
+
+```
+语音转写 1 段，共 27 字
+声音：节拍约 110 BPM（把握度 0.32）；平均响度 -17.9 dBFS、峰值 -1.5 dBFS、动态 16.4 dB；
+能量主要在中频（52%），低频 44%、高频 4%；人声频段占 37%；
+频谱质心 439 Hz（偏暗）；约 34% 时间接近静音
+```
+
+速度参考（8 核 ARM 手机）：28 秒音频转写 4.5 秒；400 秒视频抽 36 帧拼 4 张 7.3 秒。
+
+## 已知限制（不吹）
+
+- **OCR 会认错字**：tesseract 对生僻字不行，实测「有点咸」→「有损威」。所以配了 `video_frame`，模型可以回头核对原始画面
+- **音乐只给数字**：BPM、响度、频段占比是量出来的，不是"听感"；认不出具体哪首歌
+- **歌词基本不行**：唱歌带旋律，ASR 转出来会很乱
+- **语言**：SenseVoice 只认中英日韩粤
+- **长视频有上限**：字幕扫描默认 600s，语音转写默认 180s，超了只做便宜的那部分
+- **链接下载**：部分平台需要 cookie，本插件不带；也不绕过任何限制
+
+## 依赖与免责（务必看）
+
+- **[DEPENDENCIES.md](./DEPENDENCIES.md)** —— 本体带了什么、外部要装什么、哪些是可选、各自许可、思路来源
+- **[DISCLAIMER.md](./DISCLAIMER.md)** —— 免责声明：识别结果会错、别当证据、内容合规自负、第三方工具自担风险
+
+## 致谢
+
+「图片作为内容块直接交给模型」这套接口用法，思路来自 `dsh-qq-onebot` 的 `src/native-images.js`（作者 xier，MIT），
+该文件自述移植自社区补丁 [ouo-77/dsh-qq-vision-fix](https://github.com/ouo-77/dsh-qq-vision-fix)（MIT）。
+本插件是独立重写，未复制其代码。
 
 ## 许可
 

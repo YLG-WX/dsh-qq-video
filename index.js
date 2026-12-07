@@ -1,65 +1,156 @@
-// dsh-qq-video：给 agent 一个「看视频」工具。
-// 支持 http(s) 链接（yt-dlp 下载，B站/A站等）或本机绝对路径；
-// ffmpeg 按间隔抽帧，帧图通过附件服务作为图片块交给模型直接看。
-import { execFile } from 'node:child_process'
-import { mkdir, readdir, readFile, stat, unlink } from 'node:fs/promises'
+/**
+ * dsh-qq-video：给 agent 一双眼睛和耳朵。
+ *
+ * 模型看得懂图、读得懂字，但视频它读不了。这个插件把视频拆成两样能读的东西：
+ *   · 图 —— 按整段时长抽帧，拼成九宫格（一张图 9 个画面，多张就能看几十个）；
+ *   · 字 —— 字幕（字幕轨直抽 / 硬字幕 OCR）+ 语音转写（SenseVoice）+ 声音特征（BPM、响度、频段）。
+ *
+ * 依赖是可选的，缺谁少谁：
+ *   ffmpeg/ffprobe  必需（抽帧、拼图、截帧、抽音轨）
+ *   yt-dlp          只在给链接时需要
+ *   tesseract       硬字幕 OCR（+ chi_sim 语言包）
+ *   python          声音特征（numpy）；语音转写再加 sherpa-onnx + SenseVoice 模型
+ */
+import { mkdir, readFile, readdir, rm, stat, unlink } from 'node:fs/promises'
 import { join } from 'node:path'
 import { randomUUID } from 'node:crypto'
 import { homedir } from 'node:os'
 
-function run(cmd, args, timeout = 300000) {
-  return new Promise((resolve, reject) => {
-    execFile(cmd, args, { timeout, maxBuffer: 16 * 1024 * 1024 }, (err, stdout, stderr) => {
-      if (err) {
-        reject(new Error(`${cmd} 失败: ${String(stderr || err.message || '').slice(0, 400)}`))
-        return
-      }
-      resolve(String(stdout || ''))
-    })
-  })
-}
-
-async function probeDuration(ffprobe, file) {
-  try {
-    const out = await run(ffprobe, ['-v', 'error', '-show_entries', 'format=duration', '-of', 'default=noprint_wrappers=1:nokey=1', file], 30000)
-    const value = Number(String(out).trim())
-    return Number.isFinite(value) ? value : 0
-  } catch {
-    return 0
-  }
-}
+import { run, hasCommand, probeDuration, probeSize, hasAudioTrack } from './lib/probe.js'
+import { extractFrames, captureFrame } from './lib/frames.js'
+import { extractSubtitles } from './lib/subtitles.js'
+import { analyzeAudio } from './lib/audio.js'
 
 export const name = 'dsh-qq-video'
 export const inject = ['tools', 'attachments']
+
+const DEFAULTS = {
+  ffmpegPath: 'ffmpeg',
+  ffprobePath: 'ffprobe',
+  ytDlpPath: 'yt-dlp',
+  tesseractPath: 'tesseract',
+  pythonPath: 'python',
+  cacheDir: '',
+  maxMB: 100,
+  cells: 9,
+  maxSheets: 9,
+  spanSec: 120,
+  maxFrames: 8,
+  every: 0,
+  subtitles: true,
+  subtitleLang: 'chi_sim',
+  subtitleMaxOcr: 400,
+  subtitleMaxSec: 600,
+  audio: true,
+  asrModelDir: '',
+  audioMaxSec: 180,
+  keepHours: 24,
+  keepDirs: 20,
+}
+
+function makeLogger() {
+  const tag = '[dsh-qq-video]'
+  return {
+    info: (m) => console.log(`${tag} ${m}`),
+    warn: (m) => console.warn(`${tag} ${m}`),
+  }
+}
 
 export function apply(ctx, config = {}) {
   const tools = ctx.get?.('tools')
   const attachments = ctx.get?.('attachments')
   if (!tools?.register || !attachments?.saveImage) {
-    console.log('[qq-video] tools/attachments 服务不可用，工具未注册')
+    console.log('[dsh-qq-video] tools/attachments 服务不可用，工具未注册')
     return
   }
 
-  const cfg = config ?? {}
-  const ffmpeg = String(cfg.ffmpegPath || 'ffmpeg')
-  const ffprobe = String(cfg.ffprobePath || 'ffprobe')
-  const ytDlp = String(cfg.ytDlpPath || 'yt-dlp')
-  const cacheDir = String(cfg.cacheDir || join(homedir(), '.dsh', 'qq-video-cache'))
-  const maxMB = Number(cfg.maxMB) || 100
-  const defEvery = Number(cfg.every) || 0
-  const defMaxFrames = Number(cfg.maxFrames) || 8
+  const cfg = { ...DEFAULTS, ...(config ?? {}) }
+  const logger = makeLogger()
+  const cacheDir = String(cfg.cacheDir || '').trim() || join(homedir(), '.dsh', 'qq-video-cache')
+  const env = {
+    ffmpeg: String(cfg.ffmpegPath || 'ffmpeg'),
+    ffprobe: String(cfg.ffprobePath || 'ffprobe'),
+    ytDlp: String(cfg.ytDlpPath || 'yt-dlp'),
+    tesseract: String(cfg.tesseractPath || 'tesseract'),
+    python: String(cfg.pythonPath || 'python'),
+    logger,
+  }
+  const maxBytes = (Number(cfg.maxMB) || 100) * 1024 * 1024
 
+  /** 可选引擎有没有装：没有就把对应能力关掉，而不是让工具报错。 */
+  let hasTesseract = true
+  let hasPython = true
+  void Promise.all([hasCommand(env.tesseract), hasCommand(env.python)]).then(([t, p]) => {
+    hasTesseract = t
+    hasPython = p
+    if (!t) logger.info('没找到 tesseract，硬字幕 OCR 关闭（字幕轨仍可直抽）')
+    if (!p) logger.info('没找到 python，声音特征与语音转写关闭')
+  })
+
+  function envForFeature({ subtitles = cfg.subtitles, audio = cfg.audio } = {}) {
+    return {
+      ...env,
+      tesseract: subtitles && hasTesseract ? env.tesseract : '',
+      python: audio && hasPython ? env.python : '',
+    }
+  }
+
+  /** 下载 / 定位源文件；返回本地路径和「是不是我们下的」。 */
+  async function resolveSource(source, dir) {
+    const isUrl = /^https?:\/\//i.test(source)
+    if (!isUrl) {
+      const ok = await stat(source).then((s) => s.isFile()).catch(() => false)
+      if (!ok) throw new Error(`本地文件不存在：${source}`)
+      return { path: source, downloaded: false }
+    }
+    await run(env.ytDlp, [
+      '--no-playlist', '-f', 'mp4/best',
+      '--max-filesize', `${Math.round(maxBytes / 1048576)}M`,
+      '-o', join(dir, 'video.%(ext)s'), source,
+    ], 900000)
+    const files = await readdir(dir)
+    const video = files.find((f) => f.startsWith('video.'))
+    if (!video) throw new Error(`下载完成但没找到视频（可能超过 ${Math.round(maxBytes / 1048576)}MB 被跳过）`)
+    return { path: join(dir, video), downloaded: true }
+  }
+
+  async function pruneCache() {
+    try {
+      const entries = await readdir(cacheDir)
+      const dirs = []
+      for (const e of entries) {
+        const p = join(cacheDir, e)
+        const s = await stat(p).catch(() => null)
+        if (s?.isDirectory()) dirs.push({ p, mtime: s.mtimeMs })
+      }
+      dirs.sort((a, b) => b.mtime - a.mtime)
+      const cutoff = Date.now() - (Number(cfg.keepHours) || 24) * 3600 * 1000
+      const keep = Math.max(1, Number(cfg.keepDirs) || 20)
+      for (const [i, d] of dirs.entries()) {
+        if (i >= keep || d.mtime < cutoff) await rm(d.p, { recursive: true, force: true }).catch(() => {})
+      }
+    } catch {
+      /* 清缓存失败不影响主流程 */
+    }
+  }
+
+  // ── watch_video ───────────────────────────────────────────────────
   tools.register({
     name: 'watch_video',
     description:
-      '看视频：给一个 http(s) 视频链接（B站/A站等）或本机视频绝对路径，按间隔抽帧，' +
-      '帧图会作为图片直接交给你看，返回抽帧说明。看完再回答对方。',
+      '看视频：给 http(s) 链接（B站/A站等，需要 yt-dlp）或本机绝对路径。' +
+      '会抽帧拼成九宫格交给你看，并把字幕、语音转写、声音特征一并给你。看完再回答。',
     parameters: {
       type: 'object',
       properties: {
         source: { type: 'string', description: '视频链接（http/https）或本机绝对路径' },
-        every: { type: 'integer', description: '每隔多少秒抽一帧，默认 10' },
-        maxFrames: { type: 'integer', description: '最多抽几帧，默认 8，最多 16' },
+        cells: { type: 'integer', description: '每张拼图几格（默认 9 = 3×3；4 更清楚，16 看得更多）' },
+        sheets: { type: 'integer', description: '最多拼几张图（默认 9；实际张数还会按视频长度收缩）' },
+        spanSec: { type: 'integer', description: '平均每多少秒配一张拼图（默认 120）' },
+        every: { type: 'integer', description: '指定抽帧间隔（秒）；给了就按它抽，忽略上面的按长度分配' },
+        maxFrames: { type: 'integer', description: '指定抽几帧（配合 every 用，上限 64）' },
+        subtitles: { type: 'boolean', description: '要不要提字幕（默认 true）' },
+        audio: { type: 'boolean', description: '要不要转写语音和量声音特征（默认 true）' },
       },
       required: ['source'],
       additionalProperties: false,
@@ -69,109 +160,242 @@ export function apply(ctx, config = {}) {
         type: 'object',
         properties: {
           source: { type: 'string' },
-          frames: {
+          images: {
             type: 'array',
             items: {
               type: 'object',
               properties: {
-                index: { type: 'integer' },
-                time: { type: 'number' },
                 attachmentId: { type: 'string' },
                 mediaType: { type: 'string' },
                 width: { type: 'integer' },
                 height: { type: 'integer' },
                 bytes: { type: 'integer' },
               },
-              required: ['index', 'time', 'attachmentId', 'mediaType', 'width', 'height', 'bytes'],
+              required: ['attachmentId', 'mediaType', 'width', 'height', 'bytes'],
             },
           },
+          subtitleSource: { type: 'string' },
+          subtitleText: { type: 'string' },
+          audioTranscript: { type: 'string' },
+          audioMusic: { type: 'string' },
           note: { type: 'string' },
         },
-        required: ['source', 'frames', 'note'],
+        required: ['source', 'images', 'subtitleSource', 'subtitleText', 'audioTranscript', 'audioMusic', 'note'],
       },
-      render: (_args, value) => {
-        const blocks = [{ type: 'text', text: value.note }]
-        for (const f of value.frames) {
+      render: (_args, v) => {
+        const blocks = [{ type: 'text', text: v.note }]
+        for (const img of v.images) {
           blocks.push({
             type: 'image',
             attachment: {
-              attachmentId: f.attachmentId,
-              mediaType: f.mediaType,
-              bytes: f.bytes,
-              width: f.width,
-              height: f.height,
+              attachmentId: img.attachmentId,
+              mediaType: img.mediaType,
+              bytes: img.bytes,
+              width: img.width,
+              height: img.height,
             },
           })
         }
+        if (v.subtitleText) blocks.push({ type: 'text', text: `[视频字幕]\n${v.subtitleText}` })
+        if (v.audioTranscript) blocks.push({ type: 'text', text: `[视频里的说话]\n${v.audioTranscript}` })
+        if (v.audioMusic) blocks.push({ type: 'text', text: `[声音特征] ${v.audioMusic}` })
         return blocks
       },
     },
     async execute(args) {
       const source = String(args?.source ?? '').trim()
       if (!source) throw new Error('source 不能为空')
-      const everyArg = Number(args?.every) || 0
-      const maxFrames = Math.max(1, Math.min(16, Number(args?.maxFrames) || defMaxFrames))
-      const isUrl = /^https?:\/\//i.test(source)
+      const started = Date.now()
+      const jobDir = join(cacheDir, randomUUID())
+      await mkdir(jobDir, { recursive: true })
 
-      await mkdir(cacheDir, { recursive: true })
-      const dir = join(cacheDir, randomUUID())
-      await mkdir(dir, { recursive: true })
-
-      let videoPath = source
-      if (isUrl) {
-        await run(ytDlp, ['--no-playlist', '-f', 'mp4/best', '--max-filesize', `${maxMB}M`, '-o', join(dir, 'video.%(ext)s'), source])
-        const files = await readdir(dir)
-        const video = files.find((f) => f.startsWith('video.'))
-        if (!video) throw new Error(`下载完成但没有找到视频文件（可能超过 ${maxMB}MB 被跳过）`)
-        videoPath = join(dir, video)
-      }
-
-      const maxBytes = maxMB * 1024 * 1024
+      const { path: videoPath } = await resolveSource(source, jobDir)
       const bytes = await stat(videoPath).then((s) => s.size).catch(() => 0)
-      if (bytes > maxBytes) {
-        throw new Error(`视频 ${(bytes / 1048576).toFixed(1)}MB，超过 ${maxMB}MB 上限，不处理`)
+      if (bytes > maxBytes) throw new Error(`视频 ${(bytes / 1048576).toFixed(1)}MB，超过上限 ${Math.round(maxBytes / 1048576)}MB`)
+
+      const duration = await probeDuration(env.ffprobe, videoPath)
+      const size = await probeSize(env.ffprobe, videoPath)
+      const featureEnv = envForFeature({ subtitles: args?.subtitles, audio: args?.audio })
+
+      // 指定 every/maxFrames 时按老路子均匀抽帧，不拼图（方便逐帧细看）
+      let frameFiles = []
+      let frameMeta = {}
+      // 0 = 没指定，交给 extractFrames 按视频长度分（这里不能先 clamp 到 1，否则永远走固定间隔）
+      const fixedEvery = Math.max(0, Math.round(Number(args?.every) || 0))
+      const fixedMax = Math.min(64, Math.max(0, Math.round(Number(args?.maxFrames) || 0)))
+      if (fixedEvery > 0) {
+        const n = fixedMax || Math.min(16, Math.max(1, Math.ceil((duration || 30) / fixedEvery)))
+        await run(env.ffmpeg, [
+          '-y', '-loglevel', 'error', '-i', videoPath,
+          '-vf', `fps=1/${fixedEvery},scale=640:-2`,
+          '-frames:v', String(n), join(jobDir, 'frame_%03d.png'),
+        ], 180000)
+        frameFiles = (await readdir(jobDir))
+          .filter((f) => /^frame_\d+\.png$/.test(f))
+          .sort()
+          .map((f) => join(jobDir, f))
+        frameMeta = { frames: frameFiles.length, every: fixedEvery, sheets: 0 }
+      } else {
+        const res = await extractFrames(videoPath, jobDir, {
+          ffmpeg: env.ffmpeg,
+          duration,
+          cells: args?.cells ?? cfg.cells,
+          maxSheets: args?.sheets ?? cfg.maxSheets,
+          spanSec: args?.spanSec ?? cfg.spanSec,
+          logger,
+        })
+        frameFiles = res.files
+        frameMeta = res.meta
       }
 
-      const duration = await probeDuration(ffprobe, videoPath)
-      const every = everyArg || Math.max(2, Math.min(120, Math.ceil((duration || 30) / maxFrames)))
+      const subs = featureEnv.tesseract
+        ? await extractSubtitles(videoPath, join(jobDir, '字幕'), {
+            ...featureEnv,
+            duration,
+            size,
+            fps: 2,
+            maxOcr: Number(cfg.subtitleMaxOcr) || 400,
+            maxSec: Number(cfg.subtitleMaxSec) || 600,
+            lang: cfg.subtitleLang,
+          })
+        : { source: 'none', lines: [], text: '' }
 
-      const framePattern = join(dir, 'frame_%03d.png')
-      await run(ffmpeg, [
-        '-y', '-loglevel', 'error', '-i', videoPath,
-        '-vf', `fps=1/${every},scale=640:-1`,
-        '-frames:v', String(maxFrames),
-        framePattern,
-      ])
-
-      const files = (await readdir(dir)).filter((f) => /^frame_\d+\.png$/.test(f)).sort()
-      if (files.length === 0) throw new Error('没抽到帧，视频可能没有画面')
-
-      const frames = []
-      for (let i = 0; i < files.length; i += 1) {
-        const data = await readFile(join(dir, files[i]))
-        const ref = await attachments.saveImage({ data, mediaType: 'image/png', name: files[i] })
-        frames.push({
-          index: i,
-          time: i * every,
-          attachmentId: ref.attachmentId,
-          mediaType: ref.mediaType,
-          width: ref.width,
-          height: ref.height,
-          bytes: ref.bytes,
+      let audioRes = { transcript: '', transcriptLines: 0, music: '' }
+      if (featureEnv.python && await hasAudioTrack(env.ffprobe, videoPath)) {
+        audioRes = await analyzeAudio(videoPath, join(jobDir, '声音'), {
+          ...featureEnv,
+          duration,
+          modelDir: cfg.asrModelDir,
+          maxSec: Number(cfg.audioMaxSec) || 180,
+          chunkSec: 20,
         })
       }
 
-      // 视频本体抽完帧就删；用户自己的本地文件不动。
-      if (isUrl && videoPath.startsWith(cacheDir)) await unlink(videoPath).catch(() => {})
-      for (const f of files) await unlink(join(dir, f)).catch(() => {})
+      const images = []
+      for (const f of frameFiles) {
+        const data = await readFile(f)
+        const ref = await attachments.saveImage({ data, mediaType: 'image/png', name: f.split('/').pop() })
+        images.push({
+          attachmentId: ref.attachmentId,
+          mediaType: ref.mediaType ?? 'image/png',
+          width: Number(ref.width) || 0,
+          height: Number(ref.height) || 0,
+          bytes: Number(ref.bytes) || data.length,
+        })
+      }
 
-      console.log(`[qq-video] 抽帧完成 ${source} -> ${frames.length} 帧`)
+      const notes = []
+      notes.push(`时长 ${Math.round(duration)}s，画面 ${size.width}×${size.height}，共 ${frameMeta.frames ?? 0} 帧`)
+      if (frameMeta.sheets > 0) {
+        notes.push(`拼成 ${frameMeta.sheets} 张 ${frameMeta.cols}×${frameMeta.rows} 九宫格（第 1 张最早，内部从左到右、从上到下，每格约 ${frameMeta.every}s）`)
+      } else if (frameMeta.frames > 0) {
+        notes.push(`按每 ${frameMeta.every}s 一帧给出，按时间顺序`)
+      }
+      if (subs.lines?.length) {
+        notes.push(subs.source === 'embedded' ? `字幕 ${subs.lines.length} 条（取自字幕轨，原文准确）` : `字幕 ${subs.lines.length} 条（OCR，可能有错字）`)
+      } else if (featureEnv.tesseract) {
+        notes.push('这个视频没有可提取的字幕')
+      }
+      if (audioRes.transcriptLines) notes.push(`语音转写 ${audioRes.transcriptLines} 段`)
+      if (audioRes.music) notes.push('附了声音特征')
+      notes.push(`耗时 ${((Date.now() - started) / 1000).toFixed(1)}s`)
+      const note = notes.join('；')
+
+      logger.info(`watch_video ${source} → ${images.length} 图 / 字幕 ${subs.lines?.length ?? 0} / 转写 ${audioRes.transcriptLines}`)
+      void pruneCache()
+
       return {
         source,
-        frames,
-        note: `已抽 ${frames.length} 帧（每 ${every} 秒一帧，按时间顺序排在下方），请逐帧看画面再回答。`,
+        images,
+        subtitleSource: subs.source,
+        subtitleText: subs.text ?? '',
+        audioTranscript: audioRes.transcript ?? '',
+        audioMusic: audioRes.music ?? '',
+        note,
       }
     },
   })
-  console.log('[qq-video] watch_video 已注册')
+
+  // ── video_frame ───────────────────────────────────────────────────
+  tools.register({
+    name: 'video_frame',
+    description:
+      '从某个视频里截指定秒数的原始画面。默认只裁底部字幕带（用来核对 OCR 认的字），mode=full 给整帧。',
+    parameters: {
+      type: 'object',
+      properties: {
+        path: { type: 'string', description: '视频绝对路径（watch_video 返回过的本地文件）' },
+        time: { type: 'number', description: '第几秒，可带小数' },
+        mode: {
+          type: 'string',
+          enum: ['subtitle', 'full'],
+          description: 'subtitle = 只裁底部字幕带（默认）；full = 整帧',
+        },
+      },
+      required: ['path', 'time'],
+      additionalProperties: false,
+    },
+    output: {
+      schema: {
+        type: 'object',
+        properties: {
+          time: { type: 'number' },
+          path: { type: 'string' },
+          attachmentId: { type: 'string' },
+          mediaType: { type: 'string' },
+          width: { type: 'integer' },
+          height: { type: 'integer' },
+          bytes: { type: 'integer' },
+          note: { type: 'string' },
+        },
+        required: ['time', 'path', 'attachmentId', 'mediaType', 'width', 'height', 'bytes', 'note'],
+      },
+      render: (_args, v) => [
+        { type: 'text', text: v.note },
+        {
+          type: 'image',
+          attachment: {
+            attachmentId: v.attachmentId,
+            mediaType: v.mediaType,
+            bytes: v.bytes,
+            width: v.width,
+            height: v.height,
+          },
+        },
+      ],
+    },
+    async execute(args) {
+      const video = String(args?.path ?? '').trim()
+      if (!video) throw new Error('path 不能为空')
+      const ok = await stat(video).then((s) => s.isFile()).catch(() => false)
+      if (!ok) throw new Error(`视频不存在：${video}`)
+      const t = Math.max(0, Number(args?.time) || 0)
+      const mode = args?.mode === 'full' ? 'full' : 'subtitle'
+      const dir = join(cacheDir, 'frames')
+      await mkdir(dir, { recursive: true })
+      const out = join(dir, `frame-${randomUUID()}.png`)
+      try {
+        await captureFrame(video, t, out, { ffmpeg: env.ffmpeg, ffprobe: env.ffprobe, mode })
+        const data = await readFile(out)
+        const ref = await attachments.saveImage({ data, mediaType: 'image/png', name: `frame-${t}s.png` })
+        return {
+          time: t,
+          path: video,
+          attachmentId: ref.attachmentId,
+          mediaType: ref.mediaType ?? 'image/png',
+          width: Number(ref.width) || 0,
+          height: Number(ref.height) || 0,
+          bytes: Number(ref.bytes) || data.length,
+          note:
+            mode === 'subtitle'
+              ? `第 ${t}s 的原始字幕带（未压缩、未拼图），照这张核对文字。`
+              : `第 ${t}s 的整帧原图。`,
+        }
+      } finally {
+        await unlink(out).catch(() => {})
+      }
+    },
+  })
+
+  logger.info('watch_video / video_frame 已注册')
 }

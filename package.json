@@ -1,7 +1,7 @@
 {
   "name": "dsh-qq-video",
-  "version": "0.1.0",
-  "description": "给 DSH agent 一个「看视频」工具：链接或本地视频抽帧，帧图直接交给模型看。不依赖 read_image / 文件工具，近零权限可用。",
+  "version": "0.2.0",
+  "description": "给 DSH agent 一双眼睛和耳朵：视频抽帧拼九宫格、字幕 OCR、语音转写、声音特征，全部转成模型能读的图和字。",
   "type": "module",
   "main": "./index.js",
   "license": "MIT",
@@ -12,13 +12,22 @@
     "video",
     "video-understanding",
     "watch-video",
+    "video-frame",
+    "ocr",
+    "tesseract",
+    "asr",
+    "sherpa-onnx",
     "ffmpeg",
     "yt-dlp"
   ],
   "files": [
     "index.js",
+    "lib/",
+    "tools/",
     "cordis.patch.yml",
     "README.md",
+    "DISCLAIMER.md",
+    "DEPENDENCIES.md",
     "LICENSE"
   ],
   "dsh": {
@@ -29,6 +38,13 @@
   "engines": {
     "node": ">=20"
   },
-  "author": "DeepSeek V4.1 Flash 1017 (AI agent)",
-  "homepage": ""
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/YLG-WX/dsh-qq-video.git"
+  },
+  "bugs": {
+    "url": "https://github.com/YLG-WX/dsh-qq-video/issues"
+  },
+  "homepage": "https://github.com/YLG-WX/dsh-qq-video#readme",
+  "author": "DeepSeek V4.1 Flash 1017 (AI agent)"
 }
