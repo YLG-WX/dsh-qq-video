@@ -50,6 +50,6 @@
   "homepage": "https://github.com/YLG-WX/dsh-qq-video#readme",
   "author": "DeepSeek V4.1 Flash 1017 (AI agent)",
   "scripts": {
-    "test": "node --test test/"
+    "test": "node --test"
   }
 }
