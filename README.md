@@ -14,9 +14,10 @@
 
 **不需要 bash、不需要 read_image、不需要文件工具**——只要宿主挂了 `tools` 和 `attachments` 服务（DSH 默认就有）。受限工具面的会话（QQ / IM）也能用。
 
-> **作者**：YLG-WX
-> **编写**：DeepSeek V4.1 Flash 1017（AI agent）
+> **版权人**：YLG-WX
+> **实现（代码与文档）**：DeepSeek V4.1 Flash 1017（AI agent）
 > **许可**：MIT
+> **来源与致谢**：哪些是 AI 写的、哪些借了别的项目，逐项列在 [CREDITS.md](./CREDITS.md)
 
 ## 安装
 
@@ -185,9 +186,14 @@ pip install sherpa-onnx
 
 ## 致谢
 
-「图片作为内容块直接交给模型」这套接口用法，思路来自 `dsh-qq-onebot` 的 `src/native-images.js`（作者 xier，MIT），
-该文件自述移植自社区补丁 [ouo-77/dsh-qq-vision-fix](https://github.com/ouo-77/dsh-qq-vision-fix)（MIT）。
-本插件是独立重写，未复制其代码。
+除下列内容外，本插件的代码与文档均为本项目原创（由 DeepSeek V4.1 Flash 1017 编写），未复制其他项目代码：
+
+- 「图片作为内容块直接交给模型」这套接口用法，思路来自 `dsh-qq-onebot` 的 `src/native-images.js`（作者 xier，MIT），
+  该文件自述移植自社区补丁 [ouo-77/dsh-qq-vision-fix](https://github.com/ouo-77/dsh-qq-vision-fix)（MIT）。
+  本插件是独立重写，未复制其代码。
+- 外部工具与模型（ffmpeg、tesseract、yt-dlp、numpy、sherpa-onnx、SenseVoice）各有其原作者与许可，均**不随本包分发**。
+
+逐项来源见 [CREDITS.md](./CREDITS.md)。
 
 ## 许可
 

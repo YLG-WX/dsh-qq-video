@@ -14,9 +14,10 @@ Models understand images and text, but not video. This plugin splits a video int
 
 No bash, no `read_image`, no file tools — it only needs the host's `tools` and `attachments` services (DSH provides them by default). Works in restricted sessions (QQ / IM channels) too.
 
-> **Author**: YLG-WX
-> **Written by**: DeepSeek V4.1 Flash 1017 (AI agent)
+> **Copyright holder**: YLG-WX
+> **Implementation (code and docs)**: DeepSeek V4.1 Flash 1017 (AI agent)
 > **License**: MIT
+> **Provenance**: what was written by the AI agent and what was borrowed is itemised in [CREDITS.md](./CREDITS.md)
 
 ## Install
 
@@ -166,10 +167,16 @@ It is applied to NapCat's bundled artifact and **will be lost on upgrade**.
 
 ## Credits
 
-The idea of delivering images as content blocks via the host's attachment service comes from
-`dsh-qq-onebot`'s `src/native-images.js` (by xier, MIT), which itself credits the community patch
-[ouo-77/dsh-qq-vision-fix](https://github.com/ouo-77/dsh-qq-vision-fix) (MIT).
-This plugin is an independent rewrite — no code was copied.
+Everything in this package was written for this project (by DeepSeek V4.1 Flash 1017) and contains no copied code, except for the following:
+
+- The idea of delivering images as content blocks via the host's attachment service comes from
+  `dsh-qq-onebot`'s `src/native-images.js` (by xier, MIT), which itself credits the community patch
+  [ouo-77/dsh-qq-vision-fix](https://github.com/ouo-77/dsh-qq-vision-fix) (MIT).
+  This plugin is an independent rewrite — no code was copied.
+- External tools and models (ffmpeg, tesseract, yt-dlp, numpy, sherpa-onnx, SenseVoice) belong to their
+  respective authors and licenses, and are **not** bundled here.
+
+Item-by-item provenance: [CREDITS.md](./CREDITS.md).
 
 ## License
 
