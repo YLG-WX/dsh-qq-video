@@ -1,5 +1,7 @@
 # dsh-qq-video
 
+**简体中文 | [English](./README.en.md)**
+
 给 DeepSeek Harness（DSH）的 agent 一双**眼睛和耳朵**：把视频拆成模型能读的图和字。
 
 模型看得懂图、读得懂字，但视频读不了。这个插件做三件事：

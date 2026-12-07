@@ -95,6 +95,26 @@ export function apply(ctx, config = {}) {
     }
   }
 
+  /**
+   * 跑外部命令，把「找不到程序」翻译成人话。
+   * 原来直接抛 `spawn yt-dlp ENOENT`，模型和人都不知道下一步该干什么。
+   */
+  async function runTool(cmd, args, timeoutMs, hint) {
+    try {
+      return await run(cmd, args, timeoutMs)
+    } catch (err) {
+      const msg = String(err?.message ?? '')
+      if (/ENOENT|not found|cannot find/i.test(msg)) throw new Error(hint)
+      throw err
+    }
+  }
+
+  /** 必需工具在不在；不在就带着「怎么装」一起报错。 */
+  async function requireTool(cmd, hint) {
+    const ok = await hasCommand(cmd)
+    if (!ok) throw new Error(hint)
+  }
+
   /** 下载 / 定位源文件；返回本地路径和「是不是我们下的」。 */
   async function resolveSource(source, dir) {
     const isUrl = /^https?:\/\//i.test(source)
@@ -103,11 +123,12 @@ export function apply(ctx, config = {}) {
       if (!ok) throw new Error(`本地文件不存在：${source}`)
       return { path: source, downloaded: false }
     }
-    await run(env.ytDlp, [
+    await requireTool(env.ytDlp, `没装 yt-dlp：下载链接要靠它。装法：pip install yt-dlp（或 apt/pkg install yt-dlp），也可以用本地文件路径绕过。`)
+    await runTool(env.ytDlp, [
       '--no-playlist', '-f', 'mp4/best',
       '--max-filesize', `${Math.round(maxBytes / 1048576)}M`,
       '-o', join(dir, 'video.%(ext)s'), source,
-    ], 900000)
+    ], 900000, `yt-dlp 执行失败，检查它是否可正常运行：${env.ytDlp}`)
     const files = await readdir(dir)
     const video = files.find((f) => f.startsWith('video.'))
     if (!video) throw new Error(`下载完成但没找到视频（可能超过 ${Math.round(maxBytes / 1048576)}MB 被跳过）`)
@@ -205,6 +226,8 @@ export function apply(ctx, config = {}) {
     async execute(args) {
       const source = String(args?.source ?? '').trim()
       if (!source) throw new Error('source 不能为空')
+      await requireTool(env.ffmpeg, '没装 ffmpeg：抽帧、拼图、抽音轨全靠它。装法：apt install ffmpeg / pkg install ffmpeg')
+      await requireTool(env.ffprobe, '没装 ffprobe：读视频时长/分辨率要用它，通常随 ffmpeg 一起装。')
       const started = Date.now()
       const jobDir = join(cacheDir, randomUUID())
       await mkdir(jobDir, { recursive: true })
@@ -367,6 +390,7 @@ export function apply(ctx, config = {}) {
     async execute(args) {
       const video = String(args?.path ?? '').trim()
       if (!video) throw new Error('path 不能为空')
+      await requireTool(env.ffmpeg, '没装 ffmpeg：截帧要靠它。装法：apt install ffmpeg / pkg install ffmpeg')
       const ok = await stat(video).then((s) => s.isFile()).catch(() => false)
       if (!ok) throw new Error(`视频不存在：${video}`)
       const t = Math.max(0, Number(args?.time) || 0)

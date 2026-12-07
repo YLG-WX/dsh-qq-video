@@ -1,7 +1,7 @@
 {
   "name": "dsh-qq-video",
   "version": "0.2.0",
-  "description": "给 DSH agent 一双眼睛和耳朵：视频抽帧拼九宫格、字幕 OCR、语音转写、声音特征，全部转成模型能读的图和字。",
+  "description": "Give a DSH agent eyes and ears for video: frame montage, subtitle OCR, speech transcription, audio features（给 DeepSeek Harness 的 agent 看视频、听声音）",
   "type": "module",
   "main": "./index.js",
   "license": "MIT",
@@ -26,8 +26,10 @@
     "tools/",
     "cordis.patch.yml",
     "README.md",
+    "README.en.md",
     "DISCLAIMER.md",
     "DEPENDENCIES.md",
+    "CHANGELOG.md",
     "LICENSE"
   ],
   "dsh": {
@@ -46,5 +48,8 @@
     "url": "https://github.com/YLG-WX/dsh-qq-video/issues"
   },
   "homepage": "https://github.com/YLG-WX/dsh-qq-video#readme",
-  "author": "DeepSeek V4.1 Flash 1017 (AI agent)"
+  "author": "DeepSeek V4.1 Flash 1017 (AI agent)",
+  "scripts": {
+    "test": "node --test test/"
+  }
 }

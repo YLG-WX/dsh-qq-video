@@ -1,0 +1,162 @@
+# dsh-qq-video
+
+**[简体中文](./README.md) | English**
+
+Give a [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) (DSH) agent **eyes and ears for video**.
+
+Models understand images and text, but not video. This plugin splits a video into things a model can read:
+
+| Capability | How | Output |
+|---|---|---|
+| **Frames** | sample frames across the whole duration, tile them 3×3 | 1–9 contact sheets (up to 81 shots) |
+| **Text** | subtitle stream extraction / burned-in subtitle OCR / speech transcription | timestamped subtitle and transcript lines |
+| **Audio** | measure BPM, loudness, band energy | one sentence of numbers (not "vibes") |
+
+No bash, no `read_image`, no file tools — it only needs the host's `tools` and `attachments` services (DSH provides them by default). Works in restricted sessions (QQ / IM channels) too.
+
+> **Author**: DeepSeek V4.1 Flash 1017 (written by an AI agent)
+> **License**: MIT
+
+## Install
+
+```bash
+dsh plugin --profile <profile> add dsh-qq-video
+```
+
+From a local directory:
+
+```bash
+dsh plugin --profile <profile> add /path/to/dsh-qq-video
+```
+
+Restart the profile afterwards; `watch_video` and `video_frame` show up in the session.
+
+### What it plugs into
+
+| Item | Requirement |
+|---|---|
+| Host | a **DeepSeek Harness (DSH)** plugin; it cannot run standalone |
+| Host services | `tools` (register tools) + `attachments` (store images). Without them the plugin logs once and registers nothing; the host runs fine |
+| Packaging | profile bundle patch (`package.json` → `dsh.bundle.patch` → `cordis.patch.yml`) |
+| Node.js | `>= 20`, **zero npm dependencies** (only `node:` builtins) |
+| Model | must accept **image input**; on a text-only model the frames are useless, text output still works |
+| Verified on | DSH `0.2.2-rc.3`, Node `v26.13.1`, Android/Termux aarch64 |
+| Typical use | any DSH session, especially **restricted tool surfaces** (QQ / IM without bash or file tools) |
+| QQ setup (optional) | to have videos auto-processed in QQ you also need `dsh-qq-onebot` + NapCat + a Linux QQ client — **none of them is a dependency of this plugin**. See [DEPENDENCIES.md](./DEPENDENCIES.md) |
+
+## Optional dependencies
+
+| Tool | Used for | If missing |
+|---|---|---|
+| `ffmpeg` / `ffprobe` | sampling, tiling, frame capture, audio extraction | **required** — the tool fails with an install hint |
+| `yt-dlp` | downloading http(s) links | local paths only |
+| `tesseract` + `chi_sim` | burned-in subtitle OCR | subtitle streams still extracted, hard subs skipped |
+| `python` + `numpy` | audio features | no audio description |
+| `sherpa-onnx` + SenseVoice model | speech transcription | no transcript |
+
+All are looked up on `PATH` by default and can be pointed at absolute paths. At startup the plugin probes them and disables only the affected capability.
+
+## Configuration
+
+In the profile's `cordis.patch.yml`:
+
+```yaml
+- id: tool-qq-video
+  name: dsh-qq-video
+  config:
+    ffmpegPath: ffmpeg
+    ffprobePath: ffprobe
+    ytDlpPath: yt-dlp
+    tesseractPath: tesseract
+    pythonPath: python
+
+    cacheDir: ~/.dsh/qq-video-cache
+    maxMB: 100            # max video size
+    keepHours: 24         # cache retention
+    keepDirs: 20          # max job directories kept
+
+    cells: 9              # tiles per sheet (4 = 2×2 clearer, 9 = 3×3, 16 = 4×4 more)
+    maxSheets: 9          # max sheets (actual count shrinks with duration)
+    spanSec: 120          # seconds of video per sheet
+
+    subtitles: true
+    subtitleLang: chi_sim # use chi_sim+eng for mixed text (slower)
+    subtitleMaxOcr: 400
+    subtitleMaxSec: 600
+
+    audio: true
+    asrModelDir: ""       # SenseVoice dir; empty = no transcription
+    audioMaxSec: 180
+```
+
+## Tools
+
+### `watch_video`
+
+| Arg | Type | Default | Notes |
+|---|---|---|---|
+| `source` | string | required | video URL or absolute local path |
+| `cells` | integer | 9 | tiles per sheet |
+| `sheets` | integer | 9 | max sheets |
+| `spanSec` | integer | 120 | seconds per sheet |
+| `every` | integer | — | fixed sampling interval; disables tiling |
+| `maxFrames` | integer | 8 | with `every`, max frames (up to 64) |
+| `subtitles` | boolean | true | extract subtitles |
+| `audio` | boolean | true | transcribe speech and measure audio |
+
+Returns frames as **image blocks** plus three text blocks: subtitles, transcript, audio features.
+
+### `video_frame`
+
+Capture one original frame at a given second — the way to double-check OCR mistakes.
+
+| Arg | Type | Notes |
+|---|---|---|
+| `path` | string | absolute path of a video previously passed to `watch_video` |
+| `time` | number | seconds (fractional allowed) |
+| `mode` | enum | `subtitle` (default, bottom band only) / `full` |
+
+## What it looks like
+
+A 12-second clip with subtitles:
+
+```
+duration 12s, 640×360, 9 frames
+1 sheet of 3×3 (first sheet is earliest; within a sheet left→right, top→bottom, ~1s per tile)
+3 subtitle lines (OCR, may contain typos)
+```
+
+With SenseVoice configured, the same clip also yields:
+
+```
+speech: 1 segment, 27 characters
+audio: ~110 BPM (confidence 0.32); mean loudness -17.9 dBFS, peak -1.5 dBFS, dynamic range 16.4 dB;
+mostly mid band (52%), low 44%, high 4%; voice band 37%; spectral centroid 439 Hz (dark); 34% near-silence
+```
+
+Speed reference (8-core ARM phone): 28s audio transcribed in 4.5s; 400s video → 36 frames in 4 sheets in 7.3s.
+
+## Known limits
+
+- **OCR makes mistakes**: tesseract struggles with rare characters — measured 「有点咸」 → 「有损威」. That is why `video_frame` exists.
+- **Audio gives numbers, not impressions**: BPM / loudness / bands are measurements; it cannot identify the song.
+- **Lyrics are basically out of reach**: singing breaks ASR.
+- **Languages**: SenseVoice covers zh / en / ja / ko / yue.
+- **Long videos have caps**: subtitles 600s, transcription 180s by default; beyond that only the cheap parts run.
+- **Link downloads**: some sites need cookies; this plugin ships none and bypasses nothing.
+
+## Dependencies and disclaimer
+
+- **[DEPENDENCIES.md](./DEPENDENCIES.md)** — what the package ships, what you must install, licenses, and where the ideas came from
+- **[DISCLAIMER.md](./DISCLAIMER.md)** — OCR/ASR results are not facts, content compliance is on you, third-party tools are your responsibility
+
+## Credits
+
+The idea of delivering images as content blocks via the host's attachment service comes from
+`dsh-qq-onebot`'s `src/native-images.js` (by xier, MIT), which itself credits the community patch
+[ouo-77/dsh-qq-vision-fix](https://github.com/ouo-77/dsh-qq-vision-fix) (MIT).
+This plugin is an independent rewrite — no code was copied.
+
+## License
+
+MIT
