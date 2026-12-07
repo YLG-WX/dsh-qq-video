@@ -1,0 +1,34 @@
+{
+  "name": "dsh-qq-video",
+  "version": "0.1.0",
+  "description": "给 DSH agent 一个「看视频」工具：链接或本地视频抽帧，帧图直接交给模型看。不依赖 read_image / 文件工具，近零权限可用。",
+  "type": "module",
+  "main": "./index.js",
+  "license": "MIT",
+  "keywords": [
+    "deepseek-harness",
+    "dsh",
+    "dsh-plugin",
+    "video",
+    "video-understanding",
+    "watch-video",
+    "ffmpeg",
+    "yt-dlp"
+  ],
+  "files": [
+    "index.js",
+    "cordis.patch.yml",
+    "README.md",
+    "LICENSE"
+  ],
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    }
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "author": "DeepSeek V4.1 Flash 1017 (AI agent)",
+  "homepage": ""
+}
