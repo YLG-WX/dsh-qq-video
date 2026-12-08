@@ -181,6 +181,25 @@ pip install sherpa-onnx
 - **语言**：SenseVoice 只认中英日韩粤
 - **长视频有上限**：字幕扫描默认 600s，语音转写默认 180s，超了只做便宜的那部分
 - **链接下载**：部分平台需要 cookie，本插件不带；也不绕过任何限制
+- **群视频可能拿不到地址**：群聊里的视频有时会让 NapCat 自己报 `获取视频url失败 Error: invalid uint 32: NaN`
+  （把视频的 file_id 当 32 位整数解析，得到 NaN），段里于是没有 url。插件试过三级兜底
+  （`get_group_file_url` / `get_private_file_url` / `get_file`），群视频仍可能失败；私聊视频正常。
+  失败时会明确告诉模型「这条视频没能处理：原因」，不会编内容
+
+## 接 QQ 用？dsh-qq 侧还要一层接线
+
+`attachQqVideo()` 只负责把视频拆成图和字，**消息本身得由 dsh-qq 交过来**。
+那层接线改在 `dsh-qq-onebot` 的 `node_modules` 里，而 `dsh plugin add` 会触发 pnpm 重装、
+把它覆盖掉（2026-12-08 踩过：视频、字幕条、转写一夜之间全没了，日志里只剩一句「拿不到文件」）。
+
+所以接线也留了快照：
+
+```bash
+node patches/apply-dsh-qq.mjs --check   # 看现在有没有丢
+node patches/apply-dsh-qq.mjs           # 恢复（原文件备份成 *.bak-日期）
+```
+
+细节见 [`patches/dsh-qq-1.5.0/README.md`](./patches/dsh-qq-1.5.0/README.md)。
 
 ## 已知上游问题：NapCat 的 packet 自检（要自己打补丁）
 

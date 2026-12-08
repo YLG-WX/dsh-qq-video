@@ -162,6 +162,20 @@ Speed reference (8-core ARM phone): 28s audio transcribed in 4.5s; 400s video �
 - **Languages**: SenseVoice covers zh / en / ja / ko / yue.
 - **Long videos have caps**: subtitles 600s, transcription 180s by default; beyond that only the cheap parts run.
 - **Link downloads**: some sites need cookies; this plugin ships none and bypasses nothing.
+- **Group videos may not resolve**: for some group videos NapCat itself logs `获取视频url失败 Error: invalid uint 32: NaN`
+  (it parses the video's file_id as a uint32 and gets NaN), so the segment carries no URL. The plugin tries three
+  fallbacks (`get_group_file_url` / `get_private_file_url` / `get_file`), but group videos can still fail; private
+  videos work. When it fails the model is told plainly, instead of making content up.
+
+## Hooking it up to QQ: dsh-qq needs a patch layer
+
+`attachQqVideo()` only turns a video into images and text — **something has to hand the message over**, and that glue
+lives in `dsh-qq-onebot`'s `node_modules`, which `dsh plugin add` wipes when it re-runs pnpm. Snapshots are included:
+
+```bash
+node patches/apply-dsh-qq.mjs --check   # are the patches still there?
+node patches/apply-dsh-qq.mjs           # restore them (originals backed up as *.bak-<date>)
+```
 
 ## Known upstream issue: NapCat's packet self-check (patch it yourself)
 
