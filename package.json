@@ -50,7 +50,7 @@
     "url": "https://github.com/YLG-WX/dsh-qq-video/issues"
   },
   "homepage": "https://github.com/YLG-WX/dsh-qq-video#readme",
-  "author": "赤石科技 (Chishi Tech) / YLG-WX",
+  "author": "赤石科技（MC 梗）/ YLG-WX",
   "scripts": {
     "test": "node --test"
   }

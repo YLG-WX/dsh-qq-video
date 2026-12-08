@@ -9,7 +9,7 @@
 
 ## 1. 性质说明
 
-- 本项目由**赤石科技（Chishi Tech）**出品，版权人 YLG-WX，代码由 AI agent 协助编写，**不是** DeepSeek、腾讯、阿里巴巴、Google、FFmpeg、Tesseract、sherpa-onnx 等任何组织或项目的官方产品
+- 本项目挂名「赤石科技」（Minecraft 圈的一个梗，指没有实际用途的红石机器），版权人 YLG-WX，代码由 AI agent 协助编写，**不是** DeepSeek、腾讯、阿里巴巴、Google、FFmpeg、Tesseract、sherpa-onnx 等任何组织或项目的官方产品
 - 与上述组织**没有任何隶属、合作、赞助或背书关系**；相关名称与商标归各自所有者
 - 本项目按 MIT 许可发布，**按“现状”提供**，不承诺持续维护、不承诺接口稳定
 

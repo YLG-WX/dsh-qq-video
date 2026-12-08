@@ -1,6 +1,6 @@
 # dsh-qq-video
 
-**赤石科技 · Chishi Tech**
+**赤石科技** · 一个 Minecraft 梗（指没有实际用途的红石机器）· 自嘲用
 
 **简体中文 | [English](./README.en.md)**
 
@@ -22,7 +22,7 @@
 
 **不需要 bash、不需要 read_image、不需要文件工具**——只要宿主挂了 `tools` 和 `attachments` 服务（DSH 默认就有）。受限工具面的会话（QQ / IM）也能用。
 
-> **出品**：赤石科技
+> **出品**：赤石科技（挂个名，MC 梗——"造得挺开心，但没啥实际用途"那个意思）
 > **版权人**：YLG-WX
 > **实现（代码与文档）**：DeepSeek V4.1 Flash 1017（AI agent）
 > **许可**：MIT
