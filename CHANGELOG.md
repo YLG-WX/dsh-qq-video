@@ -1,5 +1,33 @@
 # Changelog
 
+## 0.3.3 — 2026-12-08
+
+语音转写从「一段一个标签」变成**逐句标签**，并且把情绪/事件真正用上了。
+
+### 背景
+
+SenseVoice 的情绪（SER）和事件（AED）标签是**每次解码给一组**，藏在结果开头的元数据里，
+不是逐词输出。`sherpa-onnx 2.0.3` 把它们分别暴露成 `result.lang / result.emotion / result.event`，
+而原先的脚本只取了 `result.text`，标签全丢了。
+
+### 变更
+
+- **按静音切句**：不再固定 20 秒一刀（会把一句话拦腰砍断，前后半句各一个标签都不对），
+  改成按能量找 0.45 秒以上的停顿，从停顿处切；过短的碎块（<0.9s）并回上一句，
+  0.5 秒以内的残片直接丢（那种碎片常被模型硬编出「Yeah.」之类的幻觉）
+- 每句单独解码，输出带 `lang / emotion / event`
+- `formatVoiceSegments()`：中性（NEUTRAL）和正常说话（Speech）**不加任何标注**，
+  只在有情绪或非语音事件时括注，例如 `（开心·笑声）哈哈哈`
+- 情绪词表：HAPPY 开心 / SAD 难过 / ANGRY 生气 / DISGUSTED 嫌弃 / FEARFUL 害怕 / SURPRISED 惊讶
+- 事件词表：Laughter 笑声 / Cry 哭 / Applause 掌声 / BGM 背景音乐 / Sing 唱 / Cough 咳 / Sneeze 喷嚏 / Breath 喘气
+- `transcribeWav({ tags: false })` 可关掉标注，只要纯文本
+- 新增 2 个测试（标注规则、EMO_UNKNOWN 不算中性以外的信息）
+
+### 诚实说
+
+SER 是 small 模型**猜**的，同一句话重录可能变；AED 只在声音比较干净时才认得出笑声/掌声。
+标签当氛围参考，别当证据。
+
 ## 0.3.2 — 2026-12-08
 
 补上**QQ 语音条**。之前群里发语音，机器人只能回一句「听不了声，你打字说一遍吧」。

@@ -517,4 +517,4 @@ export function apply(ctx, config = {}) {
 // 重活还在这个包里，patches/apply.js 一条命令就能补回来。
 export { attachQqVideo } from './lib/qq-attach.js'
 // QQ 语音条 → 文字（dsh-qq 自带的 vosk 在这台机器上装不起来，走同一条 SenseVoice）
-export { attachQqVoice, transcribeWav } from './lib/qq-voice.js'
+export { attachQqVoice, transcribeWav, formatVoiceSegments } from './lib/qq-voice.js'

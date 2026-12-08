@@ -47,3 +47,21 @@ test('get_record 返回 base64：能落盘并交给 SenseVoice', speech, async (
   assert.equal(typeof res.text, 'string', '不管认没认出来，都得给一段文本')
   assert.ok(Number.isInteger(res.lines))
 })
+
+// 逐句标签：中性不标，非中性才加括注
+import { formatVoiceSegments } from '../index.js'
+
+test('逐句情绪/事件标注：中性不加、开心加、笑声加', () => {
+  const text = formatVoiceSegments([
+    { text: '你来了', emotion: 'NEUTRAL', event: 'Speech' },
+    { text: '太好了', emotion: 'HAPPY', event: 'Speech' },
+    { text: '哈哈哈', emotion: 'HAPPY', event: 'Laughter' },
+    { text: '随便你', emotion: 'ANGRY' },
+  ])
+  assert.equal(text, '你来了（开心）太好了（开心·笑声）哈哈哈（生气）随便你')
+})
+
+test('逐句标注：未知情绪(EMO_UNKNOWN)不当作中性以外的信息', () => {
+  const text = formatVoiceSegments([{ text: '嗯', emotion: 'EMO_UNKNOWN', event: 'Speech' }])
+  assert.equal(text, '嗯')
+})
