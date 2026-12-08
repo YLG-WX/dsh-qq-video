@@ -23,6 +23,7 @@ a description. It does three mechanical jobs: **transcode and sample, measure nu
 | **Frames** | sample frames across the whole duration, tile them 3×3 | 1–9 contact sheets (up to 81 shots) — the model looks |
 | **Text** | subtitle stream extraction / burned-in subtitle OCR / speech transcription | timestamped subtitle and transcript lines — the model reads |
 | **Audio** | measure BPM, loudness, band energy | one sentence of measurements (not "vibes"; it does not decide what song it is) |
+| **Voice notes** | QQ voice message → SenseVoice transcription | a block of text the model reads |
 
 > **Defaults**: subtitles are read from the **subtitle track** first; if there is none, the plugin builds
 > **subtitle strips** (cropped bands handed to the model as images). tesseract **OCR of burned-in subs is off by

@@ -1173,7 +1173,24 @@ export function createInbound({ config, manager, logger, client, send, approval,
               voiceTexts.push('[语音，转码失败]')
               continue
             }
-            const text = await runAsr(config, wavPath)
+            // 2026-12-08：优先用 dsh-qq-video 的 SenseVoice 转写（vosk 在这台机器装不上），
+            // 插件不可用或转不出字时再退回原来的 vosk 路径。
+            let text = ''
+            try {
+              const mod = await import('dsh-qq-video').catch(() => null)
+              if (mod?.transcribeWav) {
+                const r = await mod.transcribeWav({
+                  wavPath,
+                  modelDir: String(config.senseVoiceDir ?? ''),
+                  python: config.pythonPath,
+                  logger,
+                })
+                text = String(r?.text ?? '').trim()
+              }
+            } catch (err) {
+              logger.warn?.(`[dsh-qq] 插件转写失败，退回 vosk：${err?.message ?? err}`)
+            }
+            if (!text) text = await runAsr(config, wavPath)
             voiceTexts.push(text ? `[语音转文字] ${text}` : '[语音，没听清]')
           } catch (err) {
             logger.warn?.(`[dsh-qq] 语音识别失败: ${err?.message || err}`)

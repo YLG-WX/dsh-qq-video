@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.3.2 — 2026-12-08
+
+补上**QQ 语音条**。之前群里发语音，机器人只能回一句「听不了声，你打字说一遍吧」。
+
+### 新增
+
+- `attachQqVoice()` / `transcribeWav()`：QQ 语音 → SenseVoice 转文字。`get_record` 给的三种形态
+  （本机路径 / base64 / 下载地址）都能接；拿不到音频时报清楚原因，不返回空字符串糊弄
+- dsh-qq 侧接线：语音优先走本插件的 SenseVoice，转不出来再退回原来的 vosk（那套在这台机器上
+  `ModuleNotFoundError: No module named 'vosk'`，所以实际上一直是空的）
+- `test/qq-voice.test.mjs`：3 个用例（无文件标识、get_record 什么都不给、base64 → 转写）
+
+### 说明
+
+- 这条和视频同一个定位：插件只把声音变成字，**听懂说什么、怎么回还是模型的事**
+- 需要配 `senseVoiceDir`（sherpa-onnx 的 SenseVoice int8 模型目录），没配就明确报「转不了」
+
 ## 0.3.1 — 2026-12-08
 
 **只改说法，不改代码。** 原来的简介写成「给 agent 一双眼睛和耳朵」，读起来像这个插件自带视觉听觉、
