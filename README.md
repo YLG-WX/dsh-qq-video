@@ -100,8 +100,9 @@ pip install sherpa-onnx
     spanSec: 120          # 平均多少秒配一张
 
     # 字幕
-    subtitles: true
-    subtitleLang: chi_sim # tesseract 语言包；中英混排写 chi_sim+eng（慢一倍）
+    subtitles: true       # 读字幕轨（软字幕）
+    subtitleOcr: false    # 硬字幕 OCR：默认关，实测对花字/特效字幕偏得厉害
+    subtitleLang: chi_sim # 打开 OCR 时才用；中英混排写 chi_sim+eng（慢一倍）
     subtitleMaxOcr: 400   # 最多 OCR 多少次
     subtitleMaxSec: 600   # 超过这么长就不扫字幕（扫一遍要解码整段）
 
@@ -123,7 +124,8 @@ pip install sherpa-onnx
 | `spanSec` | integer | 120 | 平均多少秒一张 |
 | `every` | integer | — | 指定抽帧间隔（秒）；给了就不拼图，逐帧给 |
 | `maxFrames` | integer | 8 | 配合 `every`，最多几帧（上限 64） |
-| `subtitles` | boolean | true | 要不要提字幕 |
+| `subtitles` | boolean | true | 读字幕轨（软字幕，准确、几乎免费） |
+| `subtitleOcr` | boolean | **false** | 硬字幕 OCR（对花字/特效字幕偏得厉害，需要时再开） |
 | `audio` | boolean | true | 要不要转写和量声音 |
 
 返回：拼图/帧作为**图片块**交给模型，外加字幕稿、转写稿、声音特征三段文本。

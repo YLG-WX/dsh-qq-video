@@ -38,6 +38,8 @@ const DEFAULTS = {
   maxFrames: 8,
   every: 0,
   subtitles: true,
+  // 硬字幕 OCR 默认关：实测对花字/特效字偏得厉害，字幕轨能读就读，读不到就靠语音转写
+  subtitleOcr: false,
   subtitleLang: 'chi_sim',
   subtitleMaxOcr: 400,
   subtitleMaxSec: 600,
@@ -87,11 +89,14 @@ export function apply(ctx, config = {}) {
     if (!p) logger.info('没找到 python，声音特征与语音转写关闭')
   })
 
-  function envForFeature({ subtitles = cfg.subtitles, audio = cfg.audio } = {}) {
+  function envForFeature({ subtitles = cfg.subtitles, subtitleOcr = cfg.subtitleOcr, audio = cfg.audio } = {}) {
+    const wantSubs = subtitles !== false
     return {
       ...env,
-      tesseract: subtitles && hasTesseract ? env.tesseract : '',
-      python: audio && hasPython ? env.python : '',
+      subtitlesWanted: wantSubs,
+      // tesseract 只负责「硬字幕 OCR」。关掉它不影响读字幕轨。
+      tesseract: wantSubs && subtitleOcr && hasTesseract ? env.tesseract : '',
+      python: audio !== false && hasPython ? env.python : '',
     }
   }
 
@@ -170,7 +175,11 @@ export function apply(ctx, config = {}) {
         spanSec: { type: 'integer', description: '平均每多少秒配一张拼图（默认 120）' },
         every: { type: 'integer', description: '指定抽帧间隔（秒）；给了就按它抽，忽略上面的按长度分配' },
         maxFrames: { type: 'integer', description: '指定抽几帧（配合 every 用，上限 64）' },
-        subtitles: { type: 'boolean', description: '要不要提字幕（默认 true）' },
+        subtitles: { type: 'boolean', description: '要不要读字幕轨（软字幕，默认 true）' },
+        subtitleOcr: {
+          type: 'boolean',
+          description: '要不要对硬字幕做 OCR（默认 false——实测对花字/特效字幕偏得厉害；需要时再打开）',
+        },
         audio: { type: 'boolean', description: '要不要转写语音和量声音特征（默认 true）' },
       },
       required: ['source'],
@@ -238,7 +247,11 @@ export function apply(ctx, config = {}) {
 
       const duration = await probeDuration(env.ffprobe, videoPath)
       const size = await probeSize(env.ffprobe, videoPath)
-      const featureEnv = envForFeature({ subtitles: args?.subtitles, audio: args?.audio })
+      const featureEnv = envForFeature({
+        subtitles: args?.subtitles,
+        subtitleOcr: args?.subtitleOcr,
+        audio: args?.audio,
+      })
 
       // 指定 every/maxFrames 时按老路子均匀抽帧，不拼图（方便逐帧细看）
       let frameFiles = []
@@ -318,6 +331,9 @@ export function apply(ctx, config = {}) {
         notes.push(subs.source === 'embedded' ? `字幕 ${subs.lines.length} 条（取自字幕轨，原文准确）` : `字幕 ${subs.lines.length} 条（OCR，可能有错字）`)
       } else if (featureEnv.tesseract) {
         notes.push('这个视频没有可提取的字幕')
+      } else if (featureEnv.subtitlesWanted) {
+        // 没开 OCR、也没有字幕轨：说清楚，免得模型以为"没字幕"就是没说话
+        notes.push('没有字幕轨（硬字幕 OCR 默认关闭，靠语音转写）')
       }
       if (audioRes.transcriptLines) notes.push(`语音转写 ${audioRes.transcriptLines} 段`)
       if (audioRes.music) notes.push('附了声音特征')

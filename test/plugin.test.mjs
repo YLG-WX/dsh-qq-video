@@ -114,3 +114,13 @@ test('yt-dlp 不存在：给链接时报安装提示', async () => {
     /没装 yt-dlp/,
   )
 })
+
+test('默认不跑硬字幕 OCR（只看字幕轨）', opts, async () => {
+  const dir = await workdir()
+  const video = await makeVideo(dir, { duration: 6 })
+  const { tools } = await boot({ cacheDir: join(dir, 'cache') })
+  // 显式打开字幕，但 subtitleOcr 用默认（false）
+  const out = await tools.get('watch_video').execute({ source: video, subtitles: true })
+  assert.equal(out.subtitleSource, 'none', '默认不应触发 OCR')
+  assert.match(out.note, /OCR 默认关闭/)
+})

@@ -83,8 +83,9 @@ In the profile's `cordis.patch.yml`:
     maxSheets: 9          # max sheets (actual count shrinks with duration)
     spanSec: 120          # seconds of video per sheet
 
-    subtitles: true
-    subtitleLang: chi_sim # use chi_sim+eng for mixed text (slower)
+    subtitles: true       # read subtitle tracks (soft subs)
+    subtitleOcr: false    # OCR burned-in subs — off by default (see below)
+    subtitleLang: chi_sim # only used when OCR is on; use chi_sim+eng for mixed text
     subtitleMaxOcr: 400
     subtitleMaxSec: 600
 
@@ -105,7 +106,8 @@ In the profile's `cordis.patch.yml`:
 | `spanSec` | integer | 120 | seconds per sheet |
 | `every` | integer | — | fixed sampling interval; disables tiling |
 | `maxFrames` | integer | 8 | with `every`, max frames (up to 64) |
-| `subtitles` | boolean | true | extract subtitles |
+| `subtitles` | boolean | true | read subtitle tracks (soft subs: accurate, nearly free) |
+| `subtitleOcr` | boolean | **false** | OCR burned-in subtitles (badly off on stylised subs — enable when needed) |
 | `audio` | boolean | true | transcribe speech and measure audio |
 
 Returns frames as **image blocks** plus three text blocks: subtitles, transcript, audio features.
