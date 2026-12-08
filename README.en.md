@@ -2,6 +2,8 @@
 
 **[简体中文](./README.md) | English**
 
+> **Version note**: only **0.2.0+ actually gets video content into DSH**. 0.1.0 was an experiment that did not work in practice (could not obtain the video body, only 4 scattered frames, no subtitles or audio) — see [CHANGELOG](./CHANGELOG.md).
+
 Give a [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) (DSH) agent **eyes and ears for video**.
 
 Models understand images and text, but not video. This plugin splits a video into things a model can read:
