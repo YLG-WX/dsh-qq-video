@@ -1,5 +1,7 @@
 # dsh-qq-video
 
+**赤石科技 · Chishi Tech**
+
 **简体中文 | [English](./README.en.md)**
 
 > **版本说明**：**0.2.0 起才真正能把视频内容送进 DSH**。0.1.0 是实验版，实际不可用（拿不到视频本体、只有 4 张零散帧、没有字幕和声音），详见 [CHANGELOG](./CHANGELOG.md)。
@@ -20,6 +22,7 @@
 
 **不需要 bash、不需要 read_image、不需要文件工具**——只要宿主挂了 `tools` 和 `attachments` 服务（DSH 默认就有）。受限工具面的会话（QQ / IM）也能用。
 
+> **出品**：赤石科技
 > **版权人**：YLG-WX
 > **实现（代码与文档）**：DeepSeek V4.1 Flash 1017（AI agent）
 > **许可**：MIT

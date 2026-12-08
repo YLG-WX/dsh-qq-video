@@ -1,5 +1,7 @@
 # dsh-qq-video
 
+**Chishi Tech · 赤石科技**
+
 **[简体中文](./README.md) | English**
 
 > **Version note**: only **0.2.0+ actually gets video content into DSH**. 0.1.0 was an experiment that did not work in practice (could not obtain the video body, only 4 scattered frames, no subtitles or audio) — see [CHANGELOG](./CHANGELOG.md).
@@ -21,6 +23,7 @@ Models understand images and text, but not video. This plugin splits a video int
 
 No bash, no `read_image`, no file tools — it only needs the host's `tools` and `attachments` services (DSH provides them by default). Works in restricted sessions (QQ / IM channels) too.
 
+> **Presented by**: Chishi Tech (赤石科技)
 > **Copyright holder**: YLG-WX
 > **Implementation (code and docs)**: DeepSeek V4.1 Flash 1017 (AI agent)
 > **License**: MIT
