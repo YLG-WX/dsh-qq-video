@@ -508,3 +508,8 @@ export function apply(ctx, config = {}) {
 
   logger.info('watch_video / video_frame 已注册')
 }
+
+// 给 dsh-qq 用的入站入口（QQ 视频消息 → 图块 + 说明）。
+// 单独一个文件，宿主侧的接线只有几行；这一层被 pnpm 重装冲掉时，
+// 重活还在这个包里，patches/apply.js 一条命令就能补回来。
+export { attachQqVideo } from './lib/qq-attach.js'

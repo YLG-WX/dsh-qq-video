@@ -1,6 +1,6 @@
 {
   "name": "dsh-qq-video",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Give a DSH agent eyes and ears for video: frame montage, subtitle OCR, speech transcription, audio features（给 DeepSeek Harness 的 agent 看视频、听声音）",
   "type": "module",
   "main": "./index.js",
