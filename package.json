@@ -1,6 +1,6 @@
 {
   "name": "dsh-qq-video",
-  "version": "0.3.3",
+  "version": "0.3.4",
   "description": "Bridge QQ video and voice into DeepSeek Harness: turn QQ video messages into contact sheets / subtitles / transcripts / audio measurements, and QQ voice messages into text（QQ 视频与语音条 → DSH 能读的素材，理解仍由模型完成）",
   "type": "module",
   "main": "./index.js",

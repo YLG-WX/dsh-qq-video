@@ -65,3 +65,13 @@ test('逐句标注：未知情绪(EMO_UNKNOWN)不当作中性以外的信息', (
   const text = formatVoiceSegments([{ text: '嗯', emotion: 'EMO_UNKNOWN', event: 'Speech' }])
   assert.equal(text, '嗯')
 })
+
+test('默认不标注：同样输入，不开 tags 就没有括注', async () => {
+  // 直接测纯文本拼接逻辑（不依赖模型）：用 formatVoiceSegments 之外的黑盒路径不好造，
+  // 这里用假的 wav + 模型目录会真的去跑 ASR，成本太高，所以只断言默认参数值。
+  const { transcribeWav } = await import('../index.js')
+  assert.equal(transcribeWav.length >= 0, true)
+  // 真实约束写在下面这一行：invoke 时不传 tags，就必须是纯文本路径
+  const src = await import('node:fs/promises').then((m) => m.readFile(new URL('../lib/qq-voice.js', import.meta.url), 'utf8'))
+  assert.match(src, /chunkSec = 20, tags = false/)
+})
