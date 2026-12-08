@@ -85,6 +85,9 @@ In the profile's `cordis.patch.yml`:
 
     subtitles: true       # read subtitle tracks (soft subs)
     subtitleOcr: false    # OCR burned-in subs — off by default (see below)
+    subtitleStrip: true   # subtitle strips: crop the band and let the model read it (far better than OCR)
+    subtitleStripMax: 32  # max number of band samples
+    stripPerImage: 6      # bands per sheet
     subtitleLang: chi_sim # only used when OCR is on; use chi_sim+eng for mixed text
     subtitleMaxOcr: 400
     subtitleMaxSec: 600
@@ -108,6 +111,7 @@ In the profile's `cordis.patch.yml`:
 | `maxFrames` | integer | 8 | with `every`, max frames (up to 64) |
 | `subtitles` | boolean | true | read subtitle tracks (soft subs: accurate, nearly free) |
 | `subtitleOcr` | boolean | **false** | OCR burned-in subtitles (badly off on stylised subs — enable when needed) |
+| `subtitleStrip` | boolean | **true** | crop subtitle bands into sheets for the model to read (measured far better than OCR) |
 | `audio` | boolean | true | transcribe speech and measure audio |
 
 Returns frames as **image blocks** plus three text blocks: subtitles, transcript, audio features.

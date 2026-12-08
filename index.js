@@ -17,8 +17,8 @@ import { randomUUID } from 'node:crypto'
 import { homedir } from 'node:os'
 
 import { run, hasCommand, probeDuration, probeSize, hasAudioTrack } from './lib/probe.js'
-import { extractFrames, captureFrame } from './lib/frames.js'
-import { extractSubtitles } from './lib/subtitles.js'
+import { extractFrames, captureFrame, captureBand } from './lib/frames.js'
+import { extractSubtitles, sampleBandTimes } from './lib/subtitles.js'
 import { analyzeAudio } from './lib/audio.js'
 
 export const name = 'dsh-qq-video'
@@ -40,6 +40,10 @@ const DEFAULTS = {
   subtitles: true,
   // 硬字幕 OCR 默认关：实测对花字/特效字偏得厉害，字幕轨能读就读，读不到就靠语音转写
   subtitleOcr: false,
+  // 字幕条：把字幕带裁下来拼成图交给模型自己读（比 tesseract 准得多）
+  subtitleStrip: true,
+  subtitleStripMax: 32,
+  stripPerImage: 6,
   subtitleLang: 'chi_sim',
   subtitleMaxOcr: 400,
   subtitleMaxSec: 600,
@@ -179,6 +183,10 @@ export function apply(ctx, config = {}) {
         subtitleOcr: {
           type: 'boolean',
           description: '要不要对硬字幕做 OCR（默认 false——实测对花字/特效字幕偏得厉害；需要时再打开）',
+        },
+        subtitleStrip: {
+          type: 'boolean',
+          description: '要不要把字幕带裁成条拼成图交给你自己读（默认 true，比 OCR 准得多）',
         },
         audio: { type: 'boolean', description: '要不要转写语音和量声音特征（默认 true）' },
       },
@@ -320,6 +328,53 @@ export function apply(ctx, config = {}) {
         })
       }
 
+      // ── 字幕条：把字幕带裁下来拼成图，让模型自己读 ──
+      // tesseract 对花字/特效字/竖排水印偏得离谱（实测整段乱码），而模型看着图能读准。
+      const stripImages = []
+      let stripInfo = null
+      const wantStrip = args?.subtitleStrip ?? cfg.subtitleStrip
+      if (wantStrip && featureEnv.subtitlesWanted) {
+        try {
+          const bandDir = join(jobDir, '字幕带')
+          await mkdir(bandDir, { recursive: true })
+          const times = sampleBandTimes(duration, Number(cfg.subtitleStripMax) || 32, 2)
+          if (times.length > 0) {
+            const perImage = Math.max(1, Math.min(16, Math.round(Number(cfg.stripPerImage)) || 8))
+            for (let i = 0; i < times.length; i += 1) {
+              await captureBand(videoPath, times[i], join(bandDir, `band_${String(i).padStart(3, '0')}.png`), {
+                ffmpeg: env.ffmpeg,
+              })
+            }
+            const groups = Math.min(4, Math.ceil(times.length / perImage))
+            for (let g = 0; g < groups; g += 1) {
+              const sheet = join(bandDir, `strip_${g + 1}.png`)
+              await run(env.ffmpeg, [
+                '-y', '-loglevel', 'error',
+                '-start_number', String(g * perImage),
+                '-i', join(bandDir, 'band_%03d.png'),
+                '-vf', `tile=1x${perImage}:padding=2:color=black`,
+                '-frames:v', '1', sheet,
+              ], 60000).catch(() => {})
+              const ok = await stat(sheet).then((st) => st.size > 0).catch(() => false)
+              if (!ok) continue
+              const data = await readFile(sheet)
+              const ref = await attachments.saveImage({ data, mediaType: 'image/png', name: `strip-${g + 1}.png` })
+              stripImages.push({
+                attachmentId: ref.attachmentId,
+                mediaType: ref.mediaType ?? 'image/png',
+                width: Number(ref.width) || 0,
+                height: Number(ref.height) || 0,
+                bytes: Number(ref.bytes) || data.length,
+              })
+            }
+            stripInfo = { count: times.length, images: stripImages.length, perImage }
+            logger.info(`字幕条：${times.length} 条 → ${stripImages.length} 张图`)
+          }
+        } catch (err) {
+          logger.warn(`字幕条生成失败：${err?.message ?? err}`)
+        }
+      }
+
       const notes = []
       notes.push(`时长 ${Math.round(duration)}s，画面 ${size.width}×${size.height}，共 ${frameMeta.frames ?? 0} 帧`)
       if (frameMeta.sheets > 0) {
@@ -331,9 +386,11 @@ export function apply(ctx, config = {}) {
         notes.push(subs.source === 'embedded' ? `字幕 ${subs.lines.length} 条（取自字幕轨，原文准确）` : `字幕 ${subs.lines.length} 条（OCR，可能有错字）`)
       } else if (featureEnv.tesseract) {
         notes.push('这个视频没有可提取的字幕')
+      } else if (stripInfo) {
+        notes.push(`字幕带 ${stripInfo.count} 条 → ${stripInfo.images} 张图（每张 ${stripInfo.perImage} 条，按时间先后；这些是原始画面，字比任何 OCR 都准）`)
       } else if (featureEnv.subtitlesWanted) {
-        // 没开 OCR、也没有字幕轨：说清楚，免得模型以为"没字幕"就是没说话
-        notes.push('没有字幕轨（硬字幕 OCR 默认关闭，靠语音转写）')
+        // 没开 OCR、也没有字幕轨/字幕条：说清楚，免得模型以为"没字幕"就是没说话
+        notes.push('没有抓到字幕（硬字幕 OCR 默认关闭，靠语音转写）')
       }
       if (audioRes.transcriptLines) notes.push(`语音转写 ${audioRes.transcriptLines} 段`)
       if (audioRes.music) notes.push('附了声音特征')
@@ -345,7 +402,7 @@ export function apply(ctx, config = {}) {
 
       return {
         source,
-        images,
+        images: [...images, ...stripImages],
         subtitleSource: subs.source,
         subtitleText: subs.text ?? '',
         audioTranscript: audioRes.transcript ?? '',

@@ -102,6 +102,9 @@ pip install sherpa-onnx
     # 字幕
     subtitles: true       # 读字幕轨（软字幕）
     subtitleOcr: false    # 硬字幕 OCR：默认关，实测对花字/特效字幕偏得厉害
+    subtitleStrip: true   # 字幕条：把字幕带裁下来拼成图交给你自己读（比 OCR 准得多）
+    subtitleStripMax: 32  # 最多取多少条字幕带
+    stripPerImage: 6      # 每张图拼几条
     subtitleLang: chi_sim # 打开 OCR 时才用；中英混排写 chi_sim+eng（慢一倍）
     subtitleMaxOcr: 400   # 最多 OCR 多少次
     subtitleMaxSec: 600   # 超过这么长就不扫字幕（扫一遍要解码整段）
@@ -126,6 +129,7 @@ pip install sherpa-onnx
 | `maxFrames` | integer | 8 | 配合 `every`，最多几帧（上限 64） |
 | `subtitles` | boolean | true | 读字幕轨（软字幕，准确、几乎免费） |
 | `subtitleOcr` | boolean | **false** | 硬字幕 OCR（对花字/特效字幕偏得厉害，需要时再开） |
+| `subtitleStrip` | boolean | **true** | 把字幕带裁成条拼成图交给你自己读（实测比 OCR 准得多） |
 | `audio` | boolean | true | 要不要转写和量声音 |
 
 返回：拼图/帧作为**图片块**交给模型，外加字幕稿、转写稿、声音特征三段文本。

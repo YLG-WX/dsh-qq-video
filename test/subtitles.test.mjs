@@ -51,3 +51,14 @@ test('没有字幕的视频：不报错，返回空', opts, async () => {
   assert.equal(res.lines.length, 0)
   assert.equal(res.text, '')
 })
+
+test('固定间隔采样：覆盖全程、不超上限', async () => {
+  const { sampleBandTimes } = await import('../lib/subtitles.js')
+  const t42 = sampleBandTimes(42, 32, 2)
+  assert.ok(t42.length >= 15 && t42.length <= 32)
+  assert.ok(t42[0] > 0 && t42.at(-1) < 42, '取样点应落在 0 与时长之间')
+  const long = sampleBandTimes(600, 32, 2)
+  assert.equal(long.length, 32, '长视频按上限截断')
+  assert.ok(long[1] - long[0] > 2, '长视频间隔自动拉大')
+  assert.deepEqual(sampleBandTimes(0, 32, 2), [])
+})
