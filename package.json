@@ -1,7 +1,7 @@
 {
   "name": "dsh-qq-video",
-  "version": "0.3.0",
-  "description": "Give a DSH agent eyes and ears for video: frame montage, subtitle OCR, speech transcription, audio features（给 DeepSeek Harness 的 agent 看视频、听声音）",
+  "version": "0.3.1",
+  "description": "Bridge QQ video into DeepSeek Harness: turn a QQ video message into contact sheets, subtitles, transcripts and audio measurements for the model to read（把 QQ 视频拆成 DSH 能读的素材，理解仍由模型完成）",
   "type": "module",
   "main": "./index.js",
   "license": "MIT",

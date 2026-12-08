@@ -2,19 +2,27 @@
 
 **Chishi Tech (赤石科技)** · a Minecraft meme for redstone machines with no practical use · self-deprecating
 
+**A video bridge from QQ to DSH**: it turns a QQ video message into material a model can read. The understanding is the model's job.
+
 **[简体中文](./README.md) | English**
 
 > **Version note**: only **0.2.0+ actually gets video content into DSH**. 0.1.0 was an experiment that did not work in practice (could not obtain the video body, only 4 scattered frames, no subtitles or audio) — see [CHANGELOG](./CHANGELOG.md).
 
-Give a [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) (DSH) agent **eyes and ears for video**.
+**This is not "giving a model eyes and ears."** It is a **bridge**: it turns a video received on QQ into material
+DSH can read (contact sheets, subtitles, transcripts, audio measurements) and hands that over with the message.
 
-Models understand images and text, but not video. This plugin splits a video into things a model can read:
+**All understanding and judgement stays in the model.** The plugin does not "watch" the video and never writes
+a description. It does three mechanical jobs: **transcode and sample, measure numbers, pass the result along**.
 
-| Capability | How | Output |
+> Positioning matters: this is an **auxiliary plugin for qqbot**. The reason video never reached DSH was never
+> "the model can't watch it" — QQ keeps video behind a different protocol, so the model only got a `[视频]`
+> placeholder. This plugin replaces that placeholder with things the model can actually read.
+
+| Step | What it does | What the model receives |
 |---|---|---|
-| **Frames** | sample frames across the whole duration, tile them 3×3 | 1–9 contact sheets (up to 81 shots) |
-| **Text** | subtitle stream extraction / burned-in subtitle OCR / speech transcription | timestamped subtitle and transcript lines |
-| **Audio** | measure BPM, loudness, band energy | one sentence of numbers (not "vibes") |
+| **Frames** | sample frames across the whole duration, tile them 3×3 | 1–9 contact sheets (up to 81 shots) — the model looks |
+| **Text** | subtitle stream extraction / burned-in subtitle OCR / speech transcription | timestamped subtitle and transcript lines — the model reads |
+| **Audio** | measure BPM, loudness, band energy | one sentence of measurements (not "vibes"; it does not decide what song it is) |
 
 > **Defaults**: subtitles are read from the **subtitle track** first; if there is none, the plugin builds
 > **subtitle strips** (cropped bands handed to the model as images). tesseract **OCR of burned-in subs is off by
