@@ -14,6 +14,11 @@ Models understand images and text, but not video. This plugin splits a video int
 | **Text** | subtitle stream extraction / burned-in subtitle OCR / speech transcription | timestamped subtitle and transcript lines |
 | **Audio** | measure BPM, loudness, band energy | one sentence of numbers (not "vibes") |
 
+> **Defaults**: subtitles are read from the **subtitle track** first; if there is none, the plugin builds
+> **subtitle strips** (cropped bands handed to the model as images). tesseract **OCR of burned-in subs is off by
+> default** — on stylised text, vertical watermarks and busy backgrounds it produces garbage. Enable it with
+> `subtitleOcr: true` if you really need it.
+
 No bash, no `read_image`, no file tools — it only needs the host's `tools` and `attachments` services (DSH provides them by default). Works in restricted sessions (QQ / IM channels) too.
 
 > **Copyright holder**: YLG-WX

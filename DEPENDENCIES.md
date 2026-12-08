@@ -45,7 +45,7 @@
 | `ffmpeg` | 9.0.2 | 抽帧、拼图、截帧、抽音轨 | **必需** | 工具调用直接报错 | ffmpeg.org | LGPL-2.1+ 或 GPL-2.0+（取决于构建选项） |
 | `ffprobe` | 9.0.2（随 ffmpeg） | 读时长/分辨率/有无音轨字幕轨 | **必需** | 同上 | ffmpeg.org | 同上 |
 | `yt-dlp` | 未固定 | 下载 http(s) 视频链接 | 可选 | 只能用本地文件路径 | github.com/yt-dlp/yt-dlp | Unlicense |
-| `tesseract` | 5.5.5 | 硬字幕 OCR | 可选 | 只能抽字幕轨，硬字幕识别关闭 | github.com/tesseract-ocr | Apache-2.0 |
+| `tesseract` | 5.5.5 | 硬字幕 OCR（**默认不启用**，需显式 `subtitleOcr: true`） | 可选 | 只读字幕轨 + 字幕条，硬字幕 OCR 关闭 | github.com/tesseract-ocr | Apache-2.0 |
 | `chi_sim.traineddata` | 2019 版（Ubuntu 包内） | tesseract 中文语言包 | 可选 | 英文/无中文识别 | tesseract-ocr/tessdata | Apache-2.0 |
 | `python`（3.9+） | 3.14.6 | 跑插件自带的两个脚本 | 可选 | 声音特征、语音转写关闭 | python.org | PSF-2.0 |
 | `numpy` | 2.5.4 | 音乐/声音特征计算 | 可选（随 python） | 声音特征关闭 | numpy.org | BSD-3-Clause |
@@ -129,6 +129,19 @@ QQ 小号 → Linux QQ（容器/机器）→ NapCat（OneBot 11）
 1. **“收到视频自动处理”不在本插件里**。那是 `dsh-qq-onebot` 的入站补丁（`src/inbound.js`）干的；本插件是“模型自己决定调工具”。两者能力重叠但不互相调用。
 2. **`dsh-qq-onebot` 的补丁是本地改在 `node_modules` 里的**，升级即丢，发布版仍需自行打补丁才能拿到完整效果（我们暂不向上游提 PR）。
 3. **NapCat 需要一行补丁**才拿得到文件/视频本体：见 [`patches/napcat-packetstatus.md`](./patches/napcat-packetstatus.md)。同样是记录在案、自取自用，未提上游 PR。
+
+### 默认启用哪些能力
+
+| 能力 | 默认 | 依赖 |
+|---|---|---|
+| 抽帧 / 拼图 / 截帧 | 开 | ffmpeg（必需） |
+| 读字幕轨（软字幕） | 开 | ffmpeg |
+| 字幕条（裁字幕带拼图给模型读） | 开 | ffmpeg |
+| 语音转写 | 配了 `asrModelDir` 才开 | python + sherpa-onnx + SenseVoice |
+| 声音特征 | 开（有 python 时） | python + numpy |
+| **硬字幕 OCR（tesseract）** | **关**（需 `subtitleOcr: true`） | tesseract + chi_sim |
+
+也就是说：**只装 DSH + ffmpeg 就能用**，tesseract 不装、甚至不打开都不影响主流程。
 
 如果你只是想在 DSH 网页端用：只需要本文第一、二节里的东西（DSH + ffmpeg），**不需要任何 QQ 相关组件**。
 
