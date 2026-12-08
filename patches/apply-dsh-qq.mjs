@@ -11,7 +11,8 @@
  *   node patches/apply-dsh-qq.mjs            安装（默认 QQ profile 的 node_modules）
  *   node patches/apply-dsh-qq.mjs --target <dir> [--force]
  */
-import { copyFileSync, existsSync, readFileSync, readdirSync, statSync } from 'node:fs'
+import { copyFileSync, existsSync, readFileSync } from 'node:fs'
+import { execFileSync } from 'node:child_process'
 import { join, dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { homedir } from 'node:os'
@@ -122,6 +123,12 @@ function main() {
     if (existsSync(live)) copyFileSync(live, live + suffix)
     copyFileSync(snap, live)
     console.log(`  已恢复 ${s.rel}（原文件备份为 ${s.rel}${suffix}）`)
+  }
+  // 代词补丁（她→他 / 姐姐→主人）扫的是整个 src，跟这份快照是两回事，顺手一起跑
+  try {
+    execFileSync(process.execPath, [join(HERE, 'fix-pronouns.mjs'), '--target', join(target, 'src')], { stdio: 'inherit' })
+  } catch (err) {
+    console.error(`代词补丁没跑成（插件本身还能用，只是称呼可能还是「她」）：${err?.message ?? err}`)
   }
   console.log('完成。宿主进程要重启才吃到改动：')
   console.log('  PIDS=$(ps -eo pid,args | awk \'/node .*--profile qqbot/ && !/awk/ {print $1}\'); kill $PIDS')
