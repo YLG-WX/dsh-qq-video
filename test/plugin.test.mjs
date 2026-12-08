@@ -122,6 +122,6 @@ test('默认不跑硬字幕 OCR（只看字幕轨）', opts, async () => {
   // 显式打开字幕，但 subtitleOcr 用默认（false）
   const out = await tools.get('watch_video').execute({ source: video, subtitles: true })
   assert.equal(out.subtitleSource, 'none', '默认不应触发 OCR')
-  // 不跑 OCR，但会拼"字幕条"交给模型自己读
-  assert.match(out.note, /字幕带|OCR 默认关闭/)
+  // 不跑 OCR；测试片底部没有白字，字幕条也应被跳过并说明
+  assert.match(out.note, /字幕带|OCR 默认关闭|没有检测到白字/)
 })

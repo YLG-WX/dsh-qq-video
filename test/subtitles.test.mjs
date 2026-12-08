@@ -62,3 +62,13 @@ test('固定间隔采样：覆盖全程、不超上限', async () => {
   assert.ok(long[1] - long[0] > 2, '长视频间隔自动拉大')
   assert.deepEqual(sampleBandTimes(0, 32, 2), [])
 })
+
+
+test('字幕存在性检测：无字画面判无字幕', opts, async () => {
+  const { detectSubtitlePresence } = await import('../lib/subtitles.js')
+  const dir = await workdir()
+  const video = await makeVideo(dir, { duration: 4 })
+  const size = await probeSize(FFPROBE, video)
+  const res = await detectSubtitlePresence(video, { ffmpeg: FFMPEG, size, maxSec: 10 })
+  assert.equal(res.likely, false, `测试画面没有白字，应判无字幕（实际 ${res.ratio}）`)
+})

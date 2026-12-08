@@ -18,7 +18,7 @@ import { homedir } from 'node:os'
 
 import { run, hasCommand, probeDuration, probeSize, hasAudioTrack } from './lib/probe.js'
 import { extractFrames, captureFrame, captureBand } from './lib/frames.js'
-import { extractSubtitles, sampleBandTimes } from './lib/subtitles.js'
+import { extractSubtitles, sampleBandTimes, detectSubtitlePresence } from './lib/subtitles.js'
 import { analyzeAudio } from './lib/audio.js'
 
 export const name = 'dsh-qq-video'
@@ -332,12 +332,22 @@ export function apply(ctx, config = {}) {
       // tesseract 对花字/特效字/竖排水印偏得离谱（实测整段乱码），而模型看着图能读准。
       const stripImages = []
       let stripInfo = null
+      let stripSkipped = false
       const wantStrip = args?.subtitleStrip ?? cfg.subtitleStrip
       if (wantStrip && featureEnv.subtitlesWanted) {
         try {
           const bandDir = join(jobDir, '字幕带')
           await mkdir(bandDir, { recursive: true })
-          const times = sampleBandTimes(duration, Number(cfg.subtitleStripMax) || 32, 2)
+          // 先看有没有白字字幕：没字幕的视频（风景/楼/路）别白占图片位
+          const presence = await detectSubtitlePresence(videoPath, {
+            ffmpeg: env.ffmpeg,
+            size,
+            maxSec: Math.min(120, Math.max(10, duration)),
+          })
+          const times = presence.likely ? sampleBandTimes(duration, Number(cfg.subtitleStripMax) || 32, 2) : []
+          stripSkipped = !presence.likely
+          if (presence.likely) logger.info(`字幕检测：近白峰值 ${(presence.ratio * 100).toFixed(2)}%，按有字幕处理`)
+          else logger.info('字幕检测：底部没有白字，跳过字幕条')
           if (times.length > 0) {
             const perImage = Math.max(1, Math.min(16, Math.round(Number(cfg.stripPerImage)) || 8))
             for (let i = 0; i < times.length; i += 1) {
@@ -386,6 +396,8 @@ export function apply(ctx, config = {}) {
         notes.push(subs.source === 'embedded' ? `字幕 ${subs.lines.length} 条（取自字幕轨，原文准确）` : `字幕 ${subs.lines.length} 条（OCR，可能有错字）`)
       } else if (featureEnv.tesseract) {
         notes.push('这个视频没有可提取的字幕')
+      } else if (stripSkipped) {
+        notes.push('底部没有检测到白字字幕，跳过字幕条')
       } else if (stripInfo) {
         notes.push(`字幕带 ${stripInfo.count} 条 → ${stripInfo.images} 张图（每张 ${stripInfo.perImage} 条，按时间先后；这些是原始画面，字比任何 OCR 都准）`)
       } else if (featureEnv.subtitlesWanted) {
